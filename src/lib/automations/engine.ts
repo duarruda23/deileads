@@ -766,7 +766,9 @@ function waitMs(cfg: WaitStepConfig): number {
   return Math.max(1_000, cfg.amount * unitMs)
 }
 
-const CONTACT_INTERPOLATE_FIELDS = new Set(['name', 'email', 'company'])
+// phone: usado pelo descadastro de avisos ("Não quero mais avisos"), que avisa outro sistema por webhook com o
+// telefone de quem pediu para sair. Só o contato da própria conta (ver o .eq('account_id') abaixo).
+const CONTACT_INTERPOLATE_FIELDS = new Set(['name', 'email', 'company', 'phone'])
 
 /**
  * Resolves `{{ message.text }}`, `{{ vars.* }}`, and `{{ contact.* }}`
@@ -784,7 +786,7 @@ async function interpolate(s: string, args: ExecuteArgs): Promise<string> {
     if (contact === undefined) {
       const { data } = await supabaseAdmin()
         .from('contacts')
-        .select('name, email, company')
+        .select('name, email, company, phone')
         .eq('id', args.contactId)
         .eq('account_id', args.automation.account_id)
         .maybeSingle()
