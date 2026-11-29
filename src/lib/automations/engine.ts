@@ -632,13 +632,12 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       const body = cfg.body_template
         ? await interpolate(cfg.body_template, args)
         : JSON.stringify(args.context)
-      const res = await fetch(cfg.url, {
+      const { status, tentativas } = await postWebhookComNovaTentativa(cfg.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(cfg.headers ?? {}) },
         body,
       })
-      if (!res.ok) throw new Error(`webhook returned ${res.status}`)
-      return `webhook ${res.status}`
+      return tentativas > 1 ? `webhook ${status} (tentativa ${tentativas})` : `webhook ${status}`
     }
 
     case 'close_conversation': {
@@ -768,6 +767,39 @@ function waitMs(cfg: WaitStepConfig): number {
 
 // phone: usado pelo descadastro de avisos ("Não quero mais avisos"), que avisa outro sistema por webhook com o
 // telefone de quem pediu para sair. Só o contato da própria conta (ver o .eq('account_id') abaixo).
+// Nova tentativa do send_webhook (descadastro de avisos do Controlojas, 29/11/2026): quando o destino cai por
+// alguns segundos (o n8n respondeu 504 num teste), o aviso não pode se perder. Até 3 tentativas, esperando 3 s e
+// 15 s, com no máximo 8 s por tentativa: na pior hipótese ~40 s, dentro dos 60 s do webhook do WhatsApp.
+// Só repete falha passageira (rede, tempo esgotado, 5xx, 429); erro do pedido (4xx) não melhora repetindo.
+export const WEBHOOK_ESPERAS_MS = [3_000, 15_000]
+export const WEBHOOK_TIMEOUT_MS = 8_000
+
+export async function postWebhookComNovaTentativa(
+  url: string,
+  init: RequestInit,
+  opts: { esperas?: number[]; timeoutMs?: number; dormir?: (ms: number) => Promise<void> } = {},
+): Promise<{ status: number; tentativas: number }> {
+  const esperas = opts.esperas ?? WEBHOOK_ESPERAS_MS
+  const timeoutMs = opts.timeoutMs ?? WEBHOOK_TIMEOUT_MS
+  const dormir = opts.dormir ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  let ultimoErro = 'webhook falhou'
+  for (let tentativa = 1; tentativa <= esperas.length + 1; tentativa++) {
+    try {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+      if (res.ok) return { status: res.status, tentativas: tentativa }
+      ultimoErro = `webhook returned ${res.status}`
+      const passageiro = res.status >= 500 || res.status === 429
+      if (!passageiro) throw new Error(ultimoErro)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (msg.startsWith('webhook returned 4') && !msg.startsWith('webhook returned 429')) throw err
+      if (!msg.startsWith('webhook returned')) ultimoErro = `webhook falhou: ${msg}`
+    }
+    if (tentativa <= esperas.length) await dormir(esperas[tentativa - 1])
+  }
+  throw new Error(`${ultimoErro} (depois de ${esperas.length + 1} tentativas)`)
+}
+
 const CONTACT_INTERPOLATE_FIELDS = new Set(['name', 'email', 'company', 'phone'])
 
 /**
