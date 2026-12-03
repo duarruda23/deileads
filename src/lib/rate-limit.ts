@@ -156,6 +156,11 @@ export const RATE_LIMITS = {
    *  abandonment + billet + approval events can all fire close
    *  together) while still bounding a leaked/guessed hottok. */
   hotmartWebhook: { limit: 120, windowMs: 60_000 },
+  /** External template send (server-to-server, per key hash). Each
+   *  call makes the account send a paid WhatsApp template, so the
+   *  budget is small: 30/min covers a sales burst from the caller
+   *  while bounding the damage of a leaked key. */
+  externalTemplateSend: { limit: 30, windowMs: 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't
