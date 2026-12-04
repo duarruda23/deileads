@@ -24,6 +24,7 @@ import {
   Users,
   UsersRound,
   Workflow,
+  Bot,
   X,
   Zap,
 } from "lucide-react";
@@ -100,6 +101,9 @@ const navItems: NavItem[] = [
   { href: "/automations", labelKey: "nav.automations", icon: Zap },
   { href: "/flows", labelKey: "nav.flows", icon: Workflow, beta: true },
 ];
+
+// Só aparece para quem tem 'ai_agent' em profiles.beta_features (migration 051).
+const aiNavItem: NavItem = { href: "/ia", labelKey: "nav.ai", icon: Bot, beta: true };
 
 const bottomNavItems: NavItem[] = [
   { href: "/settings", labelKey: "header.settings", icon: Settings },
@@ -207,7 +211,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         {/* Main navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           <ul className="flex flex-col gap-1">
-            {navItems.map((item) => {
+            {(profile?.beta_features?.includes("ai_agent") ? [...navItems, aiNavItem] : navItems).map((item) => {
               const isActive =
                 pathname === item.href ||
                 (item.href !== "/dashboard" && pathname.startsWith(item.href));

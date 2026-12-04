@@ -9,6 +9,7 @@ import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
 import { runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
+import { handleInbound as handleAiInbound } from '@/lib/ai-agent/engine'
 import {
   handleTemplateWebhookChange,
   isTemplateWebhookField,
@@ -732,7 +733,7 @@ async function processMessage(
     .eq('sender_type', 'customer')
   const isFirstInboundMessage = (priorCustomerMsgCount ?? 0) === 0
 
-  const { error: msgError } = await supabaseAdmin().from('messages').insert({
+  const { data: insertedMsg, error: msgError } = await supabaseAdmin().from('messages').insert({
     conversation_id: conversation.id,
     sender_type: 'customer',
     content_type: contentType,
@@ -746,7 +747,7 @@ async function processMessage(
     // the column; null for every other content_type so existing inserts
     // behave identically.
     interactive_reply_id: interactiveReplyId,
-  })
+  }).select('id').single()
 
   if (msgError) {
     // 23505 on (conversation_id, message_id): Meta redelivered a
@@ -866,6 +867,17 @@ async function processMessage(
         conversation_id: conversation.id,
       },
     }).catch((err) => console.error('[automations] dispatch failed:', err))
+  }
+
+  // Atendimento por IA (051): só faz algo para a conta com ai_agent_settings.enabled.
+  // Para as outras é uma consulta e sai. Não roda quando um fluxo consumiu a mensagem.
+  if (!flowConsumed && insertedMsg?.id) {
+    await handleAiInbound({
+      accountId,
+      conversationId: conversation.id,
+      messageId: insertedMsg.id,
+      text: inboundText || null,
+    }).catch((err) => console.error('[ai-agent] dispatch failed:', err))
   }
 }
 

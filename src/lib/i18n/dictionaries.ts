@@ -22,6 +22,7 @@ export const en = {
   "nav.broadcasts": "Broadcasts",
   "nav.automations": "Automations",
   "nav.flows": "Flows",
+  "nav.ai": "AI & follow-up",
 
   // Header
   "header.profile": "Profile",
@@ -129,6 +130,7 @@ export const ptBR: Record<DictKey, string> = {
   "nav.broadcasts": "Disparos",
   "nav.automations": "Automações",
   "nav.flows": "Fluxos",
+  "nav.ai": "IA e follow-up",
 
   // Header
   "header.profile": "Perfil",
