@@ -5,10 +5,46 @@
 
 import Anthropic from '@anthropic-ai/sdk'
 import { HANDOFF_REASONS, isHandoffReason, type HandoffReason } from './rules'
+import { PRAZO_OPTIONS } from './config'
+import type { LeadAnswers } from './automation'
 
 export type ModelReply =
-  | { ok: true; text: string; handoff: { reason: HandoffReason; note: string } | null }
+  | { ok: true; text: string; handoff: { reason: HandoffReason; note: string } | null; updates: LeadAnswers }
   | { ok: false; error: string }
+
+// Grava no lead o que a pessoa disse (IA qualificatória). Todos os campos opcionais: só manda o que soube agora.
+const UPDATE_LEAD_TOOL: Anthropic.Beta.BetaTool = {
+  name: 'atualizar_lead',
+  description:
+    'Grava no cadastro do lead o que a pessoa acabou de informar: procedimento de interesse, cidade, prazo, se já fez antes, investimento, preferência de dia e turno, ou o motivo de desqualificação. Mande só os campos que a pessoa disse nesta conversa.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      procedimento: { type: 'string', description: 'Procedimento ou o que quer melhorar, nas palavras da pessoa.' },
+      cidade: { type: 'string', description: 'Cidade e, se disse, bairro.' },
+      prazo: { type: 'string', enum: [...PRAZO_OPTIONS], description: 'Para quando pensa em fazer.' },
+      ja_fez: { type: 'boolean', description: 'Se já fez esse procedimento antes.' },
+      investimento: { type: 'string', description: 'Faixa de investimento ou se já conhece o valor.' },
+      preferencia_agenda: { type: 'string', description: 'Melhor dia e turno para a avaliação, ex.: "terça à tarde".' },
+      desqualificado: { type: 'string', description: 'Motivo, se a pessoa se encaixa em um motivo de desqualificação.' },
+    },
+    additionalProperties: false,
+  },
+}
+
+function parseUpdates(input: unknown): LeadAnswers {
+  const i = (input ?? {}) as Record<string, unknown>
+  const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : undefined)
+  const out: LeadAnswers = {}
+  if (s(i.procedimento)) out.procedimento = s(i.procedimento)
+  if (s(i.cidade)) out.cidade = s(i.cidade)
+  if (typeof i.prazo === 'string' && (PRAZO_OPTIONS as readonly string[]).includes(i.prazo)) out.prazo = i.prazo
+  if (typeof i.ja_fez === 'boolean') out.ja_fez = i.ja_fez
+  if (s(i.investimento)) out.investimento = s(i.investimento)
+  if (s(i.preferencia_agenda)) out.preferencia_agenda = s(i.preferencia_agenda)
+  if (s(i.desqualificado)) out.desqualificado = s(i.desqualificado)
+  return out
+}
 
 const HANDOFF_TOOL: Anthropic.Beta.BetaTool = {
   name: 'transferir_para_humano',
@@ -32,6 +68,8 @@ export async function generateReply(p: {
   model: string
   system: string
   turns: { role: 'user' | 'assistant'; content: string }[]
+  /** Liga a ferramenta atualizar_lead (IA qualificatória). */
+  qualify?: boolean
 }): Promise<ModelReply> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: 'ANTHROPIC_API_KEY não configurada' }
   if (p.turns.length === 0 || p.turns[p.turns.length - 1].role !== 'user') return { ok: false, error: 'nada para responder' }
@@ -42,7 +80,7 @@ export async function generateReply(p: {
       max_tokens: 1024,
       system: p.system,
       messages: p.turns,
-      tools: [HANDOFF_TOOL],
+      tools: p.qualify ? [HANDOFF_TOOL, UPDATE_LEAD_TOOL] : [HANDOFF_TOOL],
       tool_choice: { type: 'auto' },
       // Conversa curta de WhatsApp: esforço baixo responde rápido e basta.
       output_config: { effort: 'low' },
@@ -53,6 +91,7 @@ export async function generateReply(p: {
     if (res.stop_reason === 'refusal') return { ok: false, error: 'o modelo recusou responder' }
     let text = ''
     let handoff: { reason: HandoffReason; note: string } | null = null
+    let updates: LeadAnswers = {}
     for (const block of res.content) {
       if (block.type === 'text') text += block.text
       if (block.type === 'tool_use' && block.name === HANDOFF_TOOL.name) {
@@ -62,10 +101,11 @@ export async function generateReply(p: {
           note: typeof input.nota === 'string' ? input.nota.slice(0, 500) : '',
         }
       }
+      if (block.type === 'tool_use' && block.name === UPDATE_LEAD_TOOL.name) updates = { ...updates, ...parseUpdates(block.input) }
     }
     text = text.trim()
     if (!text && !handoff) return { ok: false, error: 'resposta vazia do modelo' }
-    return { ok: true, text, handoff }
+    return { ok: true, text, handoff, updates }
   } catch (err) {
     if (err instanceof Anthropic.RateLimitError) return { ok: false, error: 'limite de uso da IA, tente de novo' }
     if (err instanceof Anthropic.AuthenticationError) return { ok: false, error: 'chave da IA recusada' }

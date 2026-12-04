@@ -159,7 +159,7 @@ const corePtBR: Record<keyof typeof coreEn, string> = {
   "nav.broadcasts": "Disparos",
   "nav.automations": "Automações",
   "nav.flows": "Fluxos",
-  "nav.ai": "IA e follow-up",
+  "nav.ai": "IA de autoatendimento",
 
   // Header
   "header.profile": "Perfil",

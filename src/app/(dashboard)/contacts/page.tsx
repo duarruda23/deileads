@@ -56,12 +56,27 @@ import { useClaimPipelinePicker } from '@/components/pipelines/claim-pipeline-pi
 import { claimContactLead } from '@/lib/leads/claim-client';
 import { useTranslations } from '@/hooks/use-translations';
 import { formatDate, formatNumber, formatPhone } from '@/lib/format';
+import { IS_VELAR } from '@/lib/brand';
+import type { DictKey } from '@/lib/i18n/dictionaries';
+import { LEAD_CLASSES, type LeadClass } from '@/lib/ai-agent/config';
+import {
+  LeadClassBadge,
+  isLeadClass,
+} from '@/components/ai-autoatendimento/tab5-lead-class-badge';
 
 const PAGE_SIZE = 25;
 
 interface ContactWithTags extends Contact {
   tags?: Tag[];
+  /** Classificação da IA (migration 052; só existe no banco da Velar). */
+  ai_class?: string | null;
+  ai_score?: number | null;
 }
+
+/** Filtro de classificação da IA: '' = todas, 'none' = sem classificação. */
+type AiClassFilter = '' | LeadClass | 'none';
+
+const aiClassKey = (k: LeadClass) => `contacts.aiClass.${k}` as DictKey;
 
 export default function ContactsPage() {
   const { t } = useTranslations();
@@ -82,6 +97,7 @@ export default function ContactsPage() {
     () => searchParams.get('pool') === '1'
   );
   const [selectedTagId, setSelectedTagId] = useState('');
+  const [aiClassFilter, setAiClassFilter] = useState<AiClassFilter>('');
   const [poolCount, setPoolCount] = useState(0);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [ownersMap, setOwnersMap] = useState<Record<string, string>>({});
@@ -160,6 +176,14 @@ export default function ContactsPage() {
       query = query.is('owner_id', null);
     }
 
+    // Só na Velar: no Deileads a coluna ai_class pode não existir.
+    if (IS_VELAR && aiClassFilter) {
+      query =
+        aiClassFilter === 'none'
+          ? query.is('ai_class', null)
+          : query.eq('ai_class', aiClassFilter);
+    }
+
     const { data, count, error } = await query;
 
     if (error) {
@@ -199,7 +223,7 @@ export default function ContactsPage() {
 
     setContacts(enriched);
     setLoading(false);
-  }, [supabase, page, search, poolOnly, selectedTagId, tagsMap, t]);
+  }, [supabase, page, search, poolOnly, selectedTagId, aiClassFilter, tagsMap, t]);
 
   // Load-once-on-mount-ish data fetches. Each setter inside runs
   // inside an async promise completion (Supabase await), not
@@ -402,6 +426,29 @@ export default function ContactsPage() {
               ))}
           </DropdownMenuContent>
         </DropdownMenu>
+        {IS_VELAR && (
+          <select
+            value={aiClassFilter}
+            onChange={(e) => {
+              setAiClassFilter(e.target.value as AiClassFilter);
+              setPage(0);
+            }}
+            aria-label={t('contacts.aiClassFilter')}
+            className="max-w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200"
+          >
+            <option value="">
+              {t('contacts.aiClassFilter')}: {t('contacts.aiClassAll')}
+            </option>
+            {LEAD_CLASSES.map((k) => (
+              <option key={k} value={k}>
+                {t('contacts.aiClassFilter')}: {t(aiClassKey(k))}
+              </option>
+            ))}
+            <option value="none">
+              {t('contacts.aiClassFilter')}: {t('contacts.aiClassNone')}
+            </option>
+          </select>
+        )}
       </div>
 
       {/* Table */}
@@ -415,6 +462,11 @@ export default function ContactsPage() {
               <TableHead className="text-slate-400">
                 {t('contacts.col.phone')}
               </TableHead>
+              {IS_VELAR && (
+                <TableHead className="hidden text-slate-400 sm:table-cell">
+                  {t('contacts.col.aiClass')}
+                </TableHead>
+              )}
               <TableHead className="hidden text-slate-400 md:table-cell">
                 {t('contacts.col.email')}
               </TableHead>
@@ -438,7 +490,7 @@ export default function ContactsPage() {
           <TableBody>
             {loading ? (
               <TableRow className="border-slate-800">
-                <TableCell colSpan={8} className="py-12 text-center">
+                <TableCell colSpan={IS_VELAR ? 9 : 8} className="py-12 text-center">
                   <div className="flex flex-col items-center gap-2">
                     <Loader2 className="text-primary size-6 animate-spin" />
                     <p className="text-sm text-slate-500">
@@ -449,7 +501,7 @@ export default function ContactsPage() {
               </TableRow>
             ) : contacts.length === 0 ? (
               <TableRow className="border-slate-800">
-                <TableCell colSpan={8} className="py-12 text-center">
+                <TableCell colSpan={IS_VELAR ? 9 : 8} className="py-12 text-center">
                   <div className="flex flex-col items-center gap-2">
                     <Users className="size-8 text-slate-600" />
                     <p className="text-sm text-slate-500">
@@ -487,10 +539,35 @@ export default function ContactsPage() {
                         {t('contacts.unclaimed')}
                       </span>
                     )}
+                    {/* No celular a coluna Classificação fica escondida: o selo vai embaixo do nome. */}
+                    {IS_VELAR && isLeadClass(contact.ai_class) && (
+                      <span className="mt-1 block sm:hidden">
+                        <LeadClassBadge
+                          klass={contact.ai_class}
+                          score={contact.ai_score}
+                          label={t(aiClassKey(contact.ai_class))}
+                          pointsLabel={t('contacts.aiClassPoints')}
+                        />
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="font-mono text-xs whitespace-nowrap text-slate-300">
                     {formatPhone(contact.phone)}
                   </TableCell>
+                  {IS_VELAR && (
+                    <TableCell className="hidden sm:table-cell">
+                      {isLeadClass(contact.ai_class) ? (
+                        <LeadClassBadge
+                          klass={contact.ai_class}
+                          score={contact.ai_score}
+                          label={t(aiClassKey(contact.ai_class))}
+                          pointsLabel={t('contacts.aiClassPoints')}
+                        />
+                      ) : (
+                        <span className="text-xs text-slate-600">-</span>
+                      )}
+                    </TableCell>
+                  )}
                   <TableCell className="hidden text-sm text-slate-400 md:table-cell">
                     {contact.email || <span className="text-slate-600">-</span>}
                   </TableCell>

@@ -58,6 +58,7 @@ import { GatedButton } from '@/components/ui/gated-button';
 import { useTranslations } from '@/hooks/use-translations';
 import type { DictKey } from '@/lib/i18n/dictionaries';
 import { formatNumber, formatPhone } from '@/lib/format';
+import { IS_VELAR } from '@/lib/brand';
 
 // Rótulos das origens do lead. Função (e não constante) para traduzir no render.
 function sourceLabels(t: (key: DictKey) => string): Record<string, string> {
@@ -187,8 +188,10 @@ export default function PipelinesPage() {
           // Só as colunas que o card e o filtro usam. `contacts(*)` e
           // `profiles(*)` arrastavam todas as colunas de milhares de
           // linhas pela rede a cada abertura do funil.
+          // Na Velar o card mostra a classificação da IA (contacts.ai_class/ai_score,
+          // migration 052). No Deileads essas colunas podem não existir: não pedir.
           .select(
-            '*, contact:contacts(id, name, phone, email, company, avatar_url, owner_id), assignee:profiles!deals_assigned_to_fkey(id, full_name, email)'
+            `*, contact:contacts(id, name, phone, email, company, avatar_url, owner_id${IS_VELAR ? ', ai_class, ai_score' : ''}), assignee:profiles!deals_assigned_to_fkey(id, full_name, email)`
           )
           .eq('pipeline_id', pipelineId)
           .order('created_at', { ascending: false })

@@ -1,4 +1,4 @@
-// Tela "IA e follow-up": leitura do estado e ações (simular paciente, aprovar/descartar rascunho, assumir/devolver
+// Tela "IA de autoatendimento", aba Demonstração: leitura do estado e ações (simular paciente, aprovar/descartar rascunho, assumir/devolver
 // conversa, processar a fila agora). Só para membro da conta com 'ai_agent' em beta_features.
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/automations/admin-client'

@@ -10,6 +10,11 @@ import {
   TaskMarkerChip,
   type MarkerTask,
 } from "@/components/tasks/task-marker-chip";
+import { IS_VELAR } from "@/lib/brand";
+import {
+  LeadClassBadge,
+  isLeadClass,
+} from "@/components/ai-autoatendimento/tab5-lead-class-badge";
 
 interface DealCardProps {
   deal: Deal;
@@ -48,6 +53,13 @@ export function DealCard({
     (deal.contact?.phone ? formatPhone(deal.contact.phone) : "") ||
     t("pipelines.noContact");
   const assigneeLabel = deal.assignee?.full_name || null;
+  // Classificação da IA (contacts.ai_class/ai_score, migration 052). O funil só
+  // pede essas colunas na Velar; no Deileads elas não vêm.
+  const aiContact = deal.contact as
+    | { ai_class?: string | null; ai_score?: number | null }
+    | undefined;
+  const rawAiClass = aiContact?.ai_class;
+  const aiClass = IS_VELAR && isLeadClass(rawAiClass) ? rawAiClass : null;
 
   return (
     <button
@@ -95,7 +107,12 @@ export function DealCard({
         <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-[10px] font-semibold text-slate-200">
           {initials(deal.contact?.name, deal.contact?.phone ?? undefined)}
         </span>
-        <span className="truncate text-xs text-slate-400">{contactLabel}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-slate-400">
+          {contactLabel}
+        </span>
+        {aiClass && (
+          <LeadClassBadge klass={aiClass} score={aiContact?.ai_score} />
+        )}
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2">

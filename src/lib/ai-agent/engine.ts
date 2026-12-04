@@ -14,7 +14,10 @@ import { randomUUID } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send'
 import { generateReply } from './model'
-import { buildSystemPrompt, toTurns, type AgentSettings, type HistoryMessage } from './prompt'
+import { buildConfigPrompt, buildSystemPrompt, toTurns, type AgentSettings, type HistoryMessage } from './prompt'
+import { applyAfterReply, contactName, decideJobFromConfig, loadAgentConfig, logDecision, scheduleFromConfig } from './engine-config'
+import type { StoredConfig } from './config-store'
+import { gateInbound } from './turn'
 import {
   HANDOFF_LABELS,
   cadenceStep,
@@ -199,6 +202,10 @@ export async function handleInbound(p: { accountId: string; conversationId: stri
     // Qualquer resposta do cliente cancela o follow-up pendente.
     await cancelPendingFollowups(conv.id, 'cliente respondeu')
 
+    // Instalação da Velar: segue a configuração da tela "IA de autoatendimento".
+    const stored = await loadAgentConfig(p.accountId)
+    if (stored) return await handleInboundConfig(p, conv, settings, stored)
+
     if (isOptOut(p.text)) {
       await db().from('contacts').update({ opted_out_at: new Date().toISOString() }).eq('id', conv.contact_id)
       await db().from('ai_drafts').update({ status: 'stale' }).eq('conversation_id', conv.id).eq('status', 'pending')
@@ -286,13 +293,14 @@ async function markDisclosed(conv: Conv) {
   await db().from('conversations').update({ ai_disclosed_at: new Date().toISOString() }).eq('id', conv.id)
 }
 
-async function handoffToHuman(conv: Conv, settings: Settings, reason: HandoffReason, note: string) {
+async function handoffToHuman(conv: Conv, settings: Settings, reason: HandoffReason, note: string, opts: { moveStage?: boolean } = {}) {
   await db()
     .from('conversations')
     .update({ ai_state: 'human', ai_handoff_reason: reason, ai_handoff_note: note, ai_handoff_at: new Date().toISOString() })
     .eq('id', conv.id)
   await cancelPendingFollowups(conv.id, 'passado para humano')
-  await moveDealToStage(conv, settings.stage_automation[`on_handoff_${reason}`] ?? settings.stage_automation.on_handoff)
+  // Com a configuração da tela (Velar) a etapa só muda pelas regras protegidas (engine-config.applyAfterReply).
+  if (opts.moveStage !== false) await moveDealToStage(conv, settings.stage_automation[`on_handoff_${reason}`] ?? settings.stage_automation.on_handoff)
   const { data: deal } = await db().from('deals').select('id').eq('conversation_id', conv.id).order('created_at', { ascending: false }).limit(1).maybeSingle()
   await db().from('tasks').insert({
     account_id: conv.account_id,
@@ -332,7 +340,11 @@ export async function approveDraft(p: { accountId: string; draftId: string; prof
   const fresh = await getConversation(conv.id)
   if (settings && fresh?.ai_state === 'ai' && !(await isOptedOut(conv.contact_id))) {
     await cancelPendingFollowups(conv.id, 'nova mensagem nossa')
-    await scheduleFollowup(conv, settings, 1, new Date())
+    const stored = await loadAgentConfig(p.accountId)
+    if (stored) {
+      await logDecision(conv, 'reply', 'Rascunho aprovado e enviado pela recepção', {}, stored.version)
+      await scheduleFromConfig(conv, stored, { step: 1, from: new Date() })
+    } else await scheduleFollowup(conv, settings, 1, new Date())
   }
   return { ok: true }
 }
@@ -408,6 +420,33 @@ async function processJob(job: Record<string, any>, now: Date): Promise<{ id: st
     const stageNow = await currentDealStage(conv.id)
     if (job.deal_stage_id && stageNow && stageNow !== job.deal_stage_id) return finish('skipped', { reason: 'o lead mudou de etapa no funil' })
 
+    const stored = await loadAgentConfig(job.account_id)
+    if (stored) {
+      const out = await decideJobFromConfig(job as never, conv, stored, now, {
+        optedOut: false,
+        lastCustomer: lastCustomer ? new Date(lastCustomer.created_at) : null,
+        stageNow,
+      })
+      if (out.state !== 'send' && out.state !== 'waiting_template') {
+        await logDecision(conv, 'followup_skipped', `Follow-up ${job.step} não enviado: ${out.reason}`, { reason: out.reason }, stored.version)
+        return finish(out.state, { reason: out.reason })
+      }
+      if (out.state === 'waiting_template') {
+        const extra: Record<string, unknown> = { reason: out.reason, send_kind: 'espera' }
+        if (out.retryAt) Object.assign(extra, { state: 'pending', due_at: out.retryAt.toISOString() })
+        return finish(out.retryAt ? 'pending' : 'waiting_template', extra)
+      }
+      if (out.state !== 'send') return finish('skipped', { reason: 'estado inesperado' })
+      const sent =
+        out.kind === 'text'
+          ? await sendOutbound({ conv, kind: 'text', text: out.text, senderType: 'bot' })
+          : await sendOutbound({ conv, kind: 'template', template: out.template, senderType: 'bot' })
+      const r = await finish('sent', { send_kind: out.kind === 'text' ? 'texto livre (dentro da janela)' : `modelo ${out.template}`, sent_message_id: sent.messageId, reason: null })
+      await logDecision(conv, 'followup_sent', `Follow-up ${job.step} enviado (${job.cadence_name ?? 'cadência'})`, { cadence: job.cadence_name, step: job.step }, stored.version)
+      await scheduleFromConfig(conv, stored, { step: job.step + 1, from: now, cadenceId: job.cadence })
+      return r
+    }
+
     const line = conv.ai_line ? settings.lines[conv.ai_line] : undefined
     const stepCfg = cadenceStep(job.step)
     const templates = stepCfg?.planned === 'template' ? (line?.followup_templates ?? []).slice(job.step - 3, job.step - 2) : []
@@ -438,4 +477,113 @@ async function processJob(job: Record<string, any>, now: Date): Promise<{ id: st
   } catch (err) {
     return finish('failed', { reason: (err instanceof Error ? err.message : 'erro').slice(0, 200) })
   }
+}
+
+
+/**
+ * Atendimento pela configuração da tela (Velar). Ordem: parar/sair → já saiu → humano assumiu → palavra de passagem
+ * → linha desligada → fora do horário → IA (com qualificação) → etapa → rascunho ou envio → follow-up.
+ */
+async function handleInboundConfig(
+  p: { accountId: string; conversationId: string; messageId: string; text: string | null },
+  conv: Conv,
+  settings: Settings,
+  stored: StoredConfig,
+): Promise<InboundOutcome> {
+  const cfg = stored.config
+  const v = stored.version
+  if (!conv.ai_line) {
+    const lineMap = Object.fromEntries(cfg.lines.map((l) => [l.key, { label: l.label, keywords: l.entry_keywords }]))
+    const line = detectLine(p.text, lineMap as never, cfg.default_line)
+    if (line) {
+      await db().from('conversations').update({ ai_line: line }).eq('id', conv.id)
+      conv.ai_line = line
+    }
+  }
+  const gate = gateInbound(cfg, conv.ai_line, p.text, new Date(), { scale: settings.followup_time_scale })
+
+  if (gate?.kind === 'opt_out') {
+    await db().from('contacts').update({ opted_out_at: new Date().toISOString() }).eq('id', conv.contact_id)
+    await db().from('ai_drafts').update({ status: 'stale' }).eq('conversation_id', conv.id).eq('status', 'pending')
+    await logDecision(conv, 'opt_out', 'Paciente pediu para sair: IA e follow-up parados', {}, v)
+    return 'opt_out_registered'
+  }
+  if (await isOptedOut(conv.contact_id)) return 'opted_out'
+  if (conv.ai_state === 'human') return 'human_handles'
+  if (gate?.kind === 'handoff_keyword') {
+    await handoffToHuman(conv, settings, 'duvida_clinica', `Mensagem com "${gate.keyword}"`, { moveStage: false })
+    await logDecision(conv, 'handoff', `Passou para a equipe: mensagem com "${gate.keyword}"`, { reason: 'duvida_clinica', label: HANDOFF_LABELS.duvida_clinica, note: gate.keyword }, v)
+    return 'handoff'
+  }
+  if (gate?.kind === 'line_off') {
+    await logDecision(conv, 'reply', 'Linha desligada: a IA não respondeu', {}, v)
+    return 'disabled'
+  }
+  const line = cfg.lines.find((l) => l.key === conv.ai_line) ?? cfg.lines[0]
+  const mode = line?.mode === 'auto' ? 'auto' : 'draft'
+
+  await db().from('ai_drafts').update({ status: 'stale' }).eq('conversation_id', conv.id).eq('status', 'pending')
+
+  if (gate?.kind === 'out_of_hours') {
+    await logDecision(conv, 'out_of_hours', gate.message, {}, v)
+    if (!gate.reply) return 'disabled'
+    if (mode === 'auto') {
+      await sendOutbound({ conv, kind: 'text', text: gate.reply, senderType: 'bot' })
+      await db().from('ai_drafts').insert({ account_id: conv.account_id, conversation_id: conv.id, based_on_message_id: p.messageId, content: gate.reply, status: 'sent', decided_at: new Date().toISOString() })
+      return 'sent'
+    }
+    await db().from('ai_drafts').insert({ account_id: conv.account_id, conversation_id: conv.id, based_on_message_id: p.messageId, content: gate.reply, status: 'pending' })
+    return 'draft'
+  }
+
+  const { data: history } = await db()
+    .from('messages')
+    .select('sender_type, content_text, content_type, template_name, created_at')
+    .eq('conversation_id', conv.id)
+    .order('created_at', { ascending: false })
+    .limit(30)
+  const turns = toTurns(((history ?? []) as (HistoryMessage & { created_at: string })[]).reverse())
+  const firstReply = !conv.ai_disclosed_at
+  const contact = await contactName(conv.contact_id)
+  const system = buildConfigPrompt(cfg, conv.ai_line, { firstReply, answers: contact.answers })
+  const reply = await generateReply({ model: settings.model, system, turns, qualify: true })
+
+  const newest = await lastCustomerMessage(conv.id)
+  if (newest && newest.id !== p.messageId) {
+    await db().from('ai_drafts').insert({ account_id: conv.account_id, conversation_id: conv.id, based_on_message_id: p.messageId, content: reply.ok ? reply.text : null, status: 'stale' })
+    return 'stale'
+  }
+  if (!reply.ok) {
+    await db().from('ai_drafts').insert({ account_id: conv.account_id, conversation_id: conv.id, based_on_message_id: p.messageId, status: 'error', error: reply.error })
+    await logDecision(conv, 'error', `A IA não respondeu: ${reply.error}`, {}, v)
+    return 'error'
+  }
+
+  // Qualificação e etapa (a passagem para humano não impede gravar o que a paciente disse).
+  await applyAfterReply(conv, stored, { updates: reply.updates, firstReply, handoff: !!reply.handoff })
+  if (reply.handoff) {
+    await handoffToHuman(conv, settings, reply.handoff.reason, reply.handoff.note, { moveStage: false })
+    await logDecision(conv, 'handoff', `Passou para a equipe: ${HANDOFF_LABELS[reply.handoff.reason]}`, { reason: reply.handoff.reason, label: HANDOFF_LABELS[reply.handoff.reason], note: reply.handoff.note }, v)
+  }
+  if (!reply.text) return 'handoff'
+
+  const draftRow = {
+    account_id: conv.account_id,
+    conversation_id: conv.id,
+    based_on_message_id: p.messageId,
+    content: reply.text,
+    handoff_reason: reply.handoff?.reason ?? null,
+    handoff_note: reply.handoff?.note ?? null,
+  }
+  if (mode === 'auto') {
+    await sendOutbound({ conv, kind: 'text', text: reply.text, senderType: 'bot' })
+    await db().from('ai_drafts').insert({ ...draftRow, status: 'sent', decided_at: new Date().toISOString() })
+    await markDisclosed(conv)
+    await logDecision(conv, 'reply', 'IA respondeu (automática)', {}, v)
+    if (!reply.handoff) await scheduleFromConfig(conv, stored, { step: 1, from: new Date() })
+    return reply.handoff ? 'handoff' : 'sent'
+  }
+  await db().from('ai_drafts').insert({ ...draftRow, status: 'pending' })
+  await logDecision(conv, 'draft', 'IA escreveu um rascunho para a recepção aprovar', {}, v)
+  return reply.handoff ? 'handoff' : 'draft'
 }
