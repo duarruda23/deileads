@@ -7,6 +7,10 @@ export interface LineConfig {
   entry_keywords?: string[]
   /** Regras específicas da linha (ex.: "informa o preço da tabela" ou "não passa preço"). */
   rules?: string
+  /** Tabela de preços da linha, trocável sem mexer nas regras. Vazia ou ausente: a IA não passa preço. */
+  price_table?: { item: string; price: string }[]
+  /** Aviso mostrado na tela junto da tabela (ex.: "a confirmar com a tabela do Weverthon"). */
+  price_note?: string
   followup_texts?: string[]
   followup_templates?: string[]
 }
@@ -35,7 +39,11 @@ export function buildSystemPrompt(s: Pick<AgentSettings, 'persona_prompt' | 'lin
   const cfg = line ? s.lines[line] : undefined
   const parts = [s.persona_prompt.trim()]
   if (cfg) {
-    parts.push(`<linha_da_conversa nome="${cfg.label ?? line}">\n${(cfg.rules ?? '').trim()}\n</linha_da_conversa>`)
+    const prices = (cfg.price_table ?? []).filter((p) => p.item && p.price)
+    const table = prices.length
+      ? `\n<tabela_de_precos>\n${prices.map((p) => `- ${p.item}: ${p.price}`).join('\n')}\n</tabela_de_precos>\nUse só estes valores. Procedimento fora da tabela: diga que a recepção confirma o valor.`
+      : ''
+    parts.push(`<linha_da_conversa nome="${cfg.label ?? line}">\n${(cfg.rules ?? '').trim()}${table}\n</linha_da_conversa>`)
   }
   parts.push(FIXED_RULES)
   if (opts.firstReply) {

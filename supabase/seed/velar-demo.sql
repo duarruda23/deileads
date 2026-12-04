@@ -3,7 +3,9 @@
 --   SELECT public.seed_velar_demo('<account_id>');
 -- Idempotente o bastante para rodar duas vezes sem duplicar funil, campos e modelos.
 -- Leads são FICTÍCIOS: nome com "(exemplo)" e telefone com DDD 00, que não existe.
--- Preços da linha Clínica: catálogo do Kommo cadastrado em 31/08/2026. A clínica confirma.
+-- Preços da linha Clínica: valores da EQUIPE citados na reunião de 03/12 (reuniao-weverthon-2026-12-03),
+-- a confirmar com a tabela do Weverthon. Ficam em lines.clinica.price_table: troque lá, sem mexer nas regras.
+-- A linha Laisy não tem tabela: a IA não passa preço de procedimento dela.
 
 CREATE OR REPLACE FUNCTION public.seed_velar_demo(p_account UUID)
 RETURNS TEXT
@@ -100,6 +102,8 @@ Se a pessoa for de fora de Caruaru, confirme com carinho se ela consegue vir à 
       "laisy": {
         "label": "Dra. Laisy",
         "entry_keywords": ["dra. laisy", "dra laisy", "avaliação com a dra"],
+        "price_table": [],
+        "price_note": "Avaliação R$ 590 bonificada e taxa de R$ 97 devolvida: a confirmar com o Weverthon.",
         "rules": "Linha da Dra. Laisy. Não informe preço de procedimento: o plano e o valor são definidos na avaliação, porque cada rosto é diferente. Conduza para a Consulta de Avaliação com a Dra. Laisy: ela vale R$ 590 e sai bonificada. Para reservar o horário a clínica pede uma taxa de compromisso de R$ 97, devolvida inteira quando a pessoa chega; quem falta sem avisar com 24 h de antecedência perde a taxa. Fale da taxa só depois que a pessoa mostrar que quer marcar. Nunca invente chave PIX nem link de pagamento: a recepção envia.",
         "followup_texts": [
           "Oi! Ficou com alguma dúvida sobre a avaliação com a Dra. Laisy? Posso te contar como ela funciona.",
@@ -110,7 +114,12 @@ Se a pessoa for de fora de Caruaru, confirme com carinho se ela consegue vir à 
       "clinica": {
         "label": "Clínica",
         "entry_keywords": ["quero saber o valor", "valor de", "valor do", "quanto custa", "quanto é", "preço"],
-        "rules": "Linha da Clínica (procedimentos com a equipe). Quando perguntarem preço, informe o valor de referência da tabela e explique que o valor final é confirmado na avaliação, conforme a área e a quantidade de produto. Depois qualifique (o que quer melhorar, se já fez antes, se consegue vir a Caruaru) e proponha agendar. Tabela de referência: preenchimento labial R$ 2.490; preenchimento de olheira R$ 2.490; preenchimento facial R$ 1.980; botox fullface R$ 1.980; botox TS R$ 1.650; rinomodelação R$ 3.500; bioestimulador PLLA R$ 3.500; bioestimulador de hidroxiapatita de cálcio R$ 2.500; fios de sustentação R$ 600; fios lisos R$ 300; fios filler R$ 500. Procedimento fora da tabela: diga que a recepção confirma o valor.",
+        "rules": "Linha da Clínica (procedimentos com a equipe, não com a Dra. Laisy). Quando perguntarem preço, informe o valor da tabela abaixo e explique que o valor final é confirmado na avaliação, conforme a área e a quantidade de produto. Depois qualifique (o que quer melhorar, se já fez antes, se consegue vir a Caruaru) e proponha agendar. Se a pessoa pedir para ser atendida pela Dra. Laisy, não passe preço dela: explique que começa pela avaliação e transfira para humano.",
+        "price_table": [
+          {"item": "Uma Boca é Uma Boca (lábios, com a equipe)", "price": "R$ 1.490"},
+          {"item": "Botox (com a equipe)", "price": "a partir de R$ 1.000"}
+        ],
+        "price_note": "Valores da equipe citados pelo Weverthon na reunião de 03/12. A confirmar com a tabela do Weverthon.",
         "followup_texts": [
           "Oi! Ficou com alguma dúvida sobre o valor ou sobre como é feito o procedimento? Se quiser, já vejo um horário pra você.",
           "Oi de novo! Ainda quer marcar? Me diz o dia e o turno que ficam melhores pra você e a recepção confirma o horário."

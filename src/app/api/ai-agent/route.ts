@@ -49,10 +49,15 @@ export async function GET(request: Request) {
     messages = data ?? []
   }
 
-  const lines = Object.fromEntries(Object.entries((settings?.lines ?? {}) as Record<string, { label?: string }>).map(([k, v]) => [k, v.label ?? k]))
+  type LineCfg = { label?: string; price_table?: { item: string; price: string }[]; price_note?: string }
+  const rawLines = (settings?.lines ?? {}) as Record<string, LineCfg>
+  const lines = Object.fromEntries(Object.entries(rawLines).map(([k, v]) => [k, v.label ?? k]))
+  const prices = Object.fromEntries(
+    Object.entries(rawLines).map(([k, v]) => [k, { table: v.price_table ?? [], note: v.price_note ?? null }]),
+  )
   return NextResponse.json({
     settings: settings
-      ? { enabled: settings.enabled, mode: settings.mode, model: settings.model, scale: Number(settings.followup_time_scale), lines, defaultLine: settings.default_line }
+      ? { enabled: settings.enabled, mode: settings.mode, model: settings.model, scale: Number(settings.followup_time_scale), lines, prices, defaultLine: settings.default_line }
       : null,
     dryRun: process.env.WHATSAPP_SEND_DRY_RUN === 'true',
     aiKey: !!process.env.ANTHROPIC_API_KEY,

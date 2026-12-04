@@ -51,7 +51,7 @@ interface Msg {
   created_at: string;
 }
 interface Overview {
-  settings: { enabled: boolean; mode: string; model: string; scale: number; lines: Record<string, string> } | null;
+  settings: { enabled: boolean; mode: string; model: string; scale: number; lines: Record<string, string>; prices?: Record<string, { table: { item: string; price: string }[]; note: string | null }> } | null;
   dryRun: boolean;
   aiKey: boolean;
   conversations: Conv[];
@@ -212,6 +212,16 @@ export default function IaPage() {
                 <Badge variant="outline">{(conv.ai_line && data.settings?.lines[conv.ai_line]) || "linha não definida"}</Badge>
                 <Badge variant="outline">{data.stages[conv.id] ?? "sem card"}</Badge>
                 {conv.contact?.opted_out_at && <Badge variant="destructive">pediu para sair</Badge>}
+                {conv.ai_line && data.settings?.prices?.[conv.ai_line] && (
+                  <span className="w-full text-xs text-muted-foreground">
+                    {data.settings.prices[conv.ai_line].table.length
+                      ? "Tabela da linha: " + data.settings.prices[conv.ai_line].table.map((p) => `${p.item} ${p.price}`).join(" · ")
+                      : "Esta linha não passa preço de procedimento."}
+                    {data.settings.prices[conv.ai_line].note && (
+                      <span className="ml-1 font-medium text-amber-600">({data.settings.prices[conv.ai_line].note})</span>
+                    )}
+                  </span>
+                )}
                 <div className="ml-auto">
                   {conv.ai_state === "human" ? (
                     <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => post({ action: "state", conversationId: conv.id, state: "ai" }), "Conversa devolvida para a IA")}>
