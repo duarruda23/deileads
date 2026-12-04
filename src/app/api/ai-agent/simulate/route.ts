@@ -76,8 +76,9 @@ export async function POST(request: Request) {
     stage: stageBefore,
     stagesInPipeline: stages,
     movedByHuman: false,
-    answersBefore,
-    updates,
+    // Recalcular sem a IA: as respostas do painel contam como ditas agora (disparam qualificado/agenda).
+    answersBefore: body.callModel ? answersBefore : {},
+    updates: body.callModel ? updates : answersBefore,
     firstReply: aiAnswered && firstReply,
     handoff: !!reply?.handoff,
   })
