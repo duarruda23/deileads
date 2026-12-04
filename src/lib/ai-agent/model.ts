@@ -75,33 +75,46 @@ export async function generateReply(p: {
   if (p.turns.length === 0 || p.turns[p.turns.length - 1].role !== 'user') return { ok: false, error: 'nada para responder' }
   client ??= new Anthropic()
   try {
-    const res = await client.beta.messages.create({
-      model: p.model,
-      max_tokens: 1024,
-      system: p.system,
-      messages: p.turns,
-      tools: p.qualify ? [HANDOFF_TOOL, UPDATE_LEAD_TOOL] : [HANDOFF_TOOL],
-      tool_choice: { type: 'auto' },
-      // Conversa curta de WhatsApp: esforço baixo responde rápido e basta.
-      output_config: { effort: 'low' },
-      // Se o modelo recusar por política, a API refaz com o modelo de reserva na mesma chamada.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-    })
-    if (res.stop_reason === 'refusal') return { ok: false, error: 'o modelo recusou responder' }
+    // A IA pode chamar atualizar_lead e parar esperando o resultado: devolvemos "gravado" e ela continua até
+    // escrever a mensagem para a paciente (no máximo 3 voltas).
+    const messages: Anthropic.Beta.BetaMessageParam[] = p.turns.map((t) => ({ role: t.role, content: t.content }))
     let text = ''
     let handoff: { reason: HandoffReason; note: string } | null = null
     let updates: LeadAnswers = {}
-    for (const block of res.content) {
-      if (block.type === 'text') text += block.text
-      if (block.type === 'tool_use' && block.name === HANDOFF_TOOL.name) {
-        const input = block.input as { motivo?: unknown; nota?: unknown }
-        handoff = {
-          reason: isHandoffReason(input.motivo) ? input.motivo : 'fora_do_escopo',
-          note: typeof input.nota === 'string' ? input.nota.slice(0, 500) : '',
+    for (let round = 0; round < 3; round++) {
+      const res = await client.beta.messages.create({
+        model: p.model,
+        max_tokens: 1024,
+        system: p.system,
+        messages,
+        tools: p.qualify ? [HANDOFF_TOOL, UPDATE_LEAD_TOOL] : [HANDOFF_TOOL],
+        tool_choice: { type: 'auto' },
+        // Conversa curta de WhatsApp: esforço baixo responde rápido e basta.
+        output_config: { effort: 'low' },
+        // Se o modelo recusar por política, a API refaz com o modelo de reserva na mesma chamada.
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+      })
+      if (res.stop_reason === 'refusal') return { ok: false, error: 'o modelo recusou responder' }
+      const results: Anthropic.Beta.BetaToolResultBlockParam[] = []
+      for (const block of res.content) {
+        if (block.type === 'text') text += block.text
+        if (block.type === 'tool_use' && block.name === HANDOFF_TOOL.name) {
+          const input = block.input as { motivo?: unknown; nota?: unknown }
+          handoff = {
+            reason: isHandoffReason(input.motivo) ? input.motivo : 'fora_do_escopo',
+            note: typeof input.nota === 'string' ? input.nota.slice(0, 500) : '',
+          }
+          results.push({ type: 'tool_result', tool_use_id: block.id, content: 'A conversa foi passada para a equipe da clínica.' })
+        }
+        if (block.type === 'tool_use' && block.name === UPDATE_LEAD_TOOL.name) {
+          updates = { ...updates, ...parseUpdates(block.input) }
+          results.push({ type: 'tool_result', tool_use_id: block.id, content: 'Gravado no cadastro do lead. Agora escreva a mensagem para a paciente.' })
         }
       }
-      if (block.type === 'tool_use' && block.name === UPDATE_LEAD_TOOL.name) updates = { ...updates, ...parseUpdates(block.input) }
+      if (res.stop_reason !== 'tool_use' || !results.length || (handoff && text.trim())) break
+      messages.push({ role: 'assistant', content: res.content as Anthropic.Beta.BetaContentBlockParam[] })
+      messages.push({ role: 'user', content: results })
     }
     text = text.trim()
     if (!text && !handoff) return { ok: false, error: 'resposta vazia do modelo' }
