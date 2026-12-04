@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Sets the browser tab title for the current page.
@@ -27,7 +28,7 @@ import { useEffect } from "react";
  */
 export function useDocumentTitle(title: string): void {
   useEffect(() => {
-    const full = `${title} — Deileads`;
+    const full = `${title} — ${BRAND.name}`;
 
     function apply() {
       if (document.title !== full) document.title = full;

@@ -20,6 +20,7 @@ import { WhatsAppConfig } from '@/components/settings/whatsapp-config';
 import { TemplateManager } from '@/components/settings/template-manager';
 import { TagManager } from '@/components/settings/tag-manager';
 import { ProfileForm } from '@/components/settings/profile-form';
+import { IS_VELAR } from '@/lib/brand';
 import { LanguagePicker } from '@/components/settings/language-picker';
 import { PasswordForm } from '@/components/settings/password-form';
 import { SessionsCard } from '@/components/settings/sessions-card';
@@ -200,7 +201,7 @@ export default function SettingsPage() {
 
         <TabsContent value="profile" className="space-y-6">
           <ProfileForm />
-          <LanguagePicker />
+          {!IS_VELAR && <LanguagePicker />}
           <PasswordForm />
           <SessionsCard />
         </TabsContent>

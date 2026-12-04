@@ -10,8 +10,11 @@
  * nothing is known.
  */
 
-/** App-wide fallback when no account/deal currency is available. */
-export const DEFAULT_CURRENCY = "USD";
+import { IS_VELAR } from "@/lib/brand";
+import { FORMAT_CONFIG, formatMoneyWith } from "@/lib/format";
+
+/** App-wide fallback when no account/deal currency is available. Real na instalação da Velar. */
+export const DEFAULT_CURRENCY = IS_VELAR ? "BRL" : "USD";
 
 export interface CurrencyOption {
   /** ISO-4217 code, e.g. "USD". Stored verbatim in the DB. */
@@ -28,13 +31,14 @@ export interface CurrencyOption {
  * list to offer more — nothing else needs to change.
  */
 export const CURRENCIES: CurrencyOption[] = [
+  ...(IS_VELAR ? [{ code: "BRL", label: "Real brasileiro", symbol: "R$" }] : []),
   { code: "USD", label: "US Dollar", symbol: "$" },
   { code: "EUR", label: "Euro", symbol: "€" },
   { code: "GBP", label: "British Pound", symbol: "£" },
   { code: "INR", label: "Indian Rupee", symbol: "₹" },
   { code: "AUD", label: "Australian Dollar", symbol: "A$" },
   { code: "CAD", label: "Canadian Dollar", symbol: "C$" },
-  { code: "BRL", label: "Brazilian Real", symbol: "R$" },
+  ...(IS_VELAR ? [] : [{ code: "BRL", label: "Brazilian Real", symbol: "R$" }]),
   { code: "JPY", label: "Japanese Yen", symbol: "¥" },
   { code: "CNY", label: "Chinese Yuan", symbol: "¥" },
   { code: "AED", label: "UAE Dirham", symbol: "د.إ" },
@@ -61,22 +65,8 @@ export function formatCurrency(
   value: number,
   currency: string = DEFAULT_CURRENCY,
 ): string {
-  const code = (currency || DEFAULT_CURRENCY).trim();
-  const amount = Number(value) || 0;
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency: code,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(amount);
-  } catch {
-    // Invalid ISO code — show the raw code + grouped number so the
-    // value is still legible instead of throwing.
-    return `${code} ${new Intl.NumberFormat(undefined, {
-      maximumFractionDigits: 0,
-    }).format(amount)}`;
-  }
+  // Deileads: idioma do navegador, sem centavos (igual a antes). Velar: R$ 1.490,00 (pt-BR, 2 casas).
+  return formatMoneyWith(value, (currency || DEFAULT_CURRENCY).trim(), FORMAT_CONFIG);
 }
 
 /**
@@ -89,6 +79,16 @@ export function formatCurrencyShort(
   currency: string = DEFAULT_CURRENCY,
 ): string {
   const code = currency || DEFAULT_CURRENCY;
+  if (IS_VELAR) {
+    // "R$ 1,2 mil" / "R$ 3,5 mi"
+    try {
+      return new Intl.NumberFormat("pt-BR", {
+        style: "currency", currency: code, notation: "compact", maximumFractionDigits: 1,
+      }).format(Number(value || 0));
+    } catch {
+      /* código inválido: cai no formato abaixo */
+    }
+  }
   const symbol = CURRENCIES.find((c) => c.code === code)?.symbol ?? `${code} `;
   const v = Number(value || 0);
   if (v >= 1_000_000) return `${symbol}${(v / 1_000_000).toFixed(1)}M`;

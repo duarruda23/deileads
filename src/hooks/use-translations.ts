@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { IS_VELAR } from "@/lib/brand";
 import {
   dictionaries,
   LOCALES,
@@ -26,7 +27,8 @@ import {
  */
 export function useTranslations() {
   const { profile, user, refreshProfile } = useAuth();
-  const locale: Locale = profile?.locale ?? "en";
+  // Na instalação da Velar o app é sempre em português do Brasil (sem seletor de idioma).
+  const locale: Locale = IS_VELAR ? "pt-BR" : (profile?.locale ?? "en");
   const dict = dictionaries[locale];
 
   const t = useCallback(

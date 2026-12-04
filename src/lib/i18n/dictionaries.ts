@@ -12,7 +12,19 @@
  * compile error, not a silent fallback.
  */
 
-export const en = {
+import * as commonArea from './areas/common';
+import * as inboxArea from './areas/inbox';
+import * as contactsArea from './areas/contacts';
+import * as pipelinesArea from './areas/pipelines';
+import * as settingsArea from './areas/settings';
+import * as broadcastsArea from './areas/broadcasts';
+import * as automationsArea from './areas/automations';
+import * as flowsArea from './areas/flows';
+import * as tasksArea from './areas/tasks';
+import * as iaArea from './areas/ia';
+import * as authArea from './areas/auth';
+
+const coreEn = {
   // Sidebar
   "nav.dashboard": "Dashboard",
   "nav.inbox": "Inbox",
@@ -118,9 +130,26 @@ export const en = {
   "settingsLanguage.portuguese": "Português (Brasil)",
 } as const;
 
+// Textos por área ficam em ./areas/<area>.ts (um arquivo por área para várias pessoas
+// traduzirem em paralelo sem conflito). Aqui só se juntam.
+export const en = {
+  ...coreEn,
+  ...commonArea.en,
+  ...inboxArea.en,
+  ...contactsArea.en,
+  ...pipelinesArea.en,
+  ...settingsArea.en,
+  ...broadcastsArea.en,
+  ...automationsArea.en,
+  ...flowsArea.en,
+  ...tasksArea.en,
+  ...iaArea.en,
+  ...authArea.en,
+} as const;
+
 export type DictKey = keyof typeof en;
 
-export const ptBR: Record<DictKey, string> = {
+const corePtBR: Record<keyof typeof coreEn, string> = {
   // Sidebar
   "nav.dashboard": "Painel",
   "nav.inbox": "Caixa de entrada",
@@ -224,6 +253,21 @@ export const ptBR: Record<DictKey, string> = {
   "settingsLanguage.subtitle": "Escolha o idioma usado no app. Fica salvo na sua conta, então acompanha você em qualquer dispositivo.",
   "settingsLanguage.english": "English",
   "settingsLanguage.portuguese": "Português (Brasil)",
+};
+
+export const ptBR: Record<DictKey, string> = {
+  ...corePtBR,
+  ...commonArea.ptBR,
+  ...inboxArea.ptBR,
+  ...contactsArea.ptBR,
+  ...pipelinesArea.ptBR,
+  ...settingsArea.ptBR,
+  ...broadcastsArea.ptBR,
+  ...automationsArea.ptBR,
+  ...flowsArea.ptBR,
+  ...tasksArea.ptBR,
+  ...iaArea.ptBR,
+  ...authArea.ptBR,
 };
 
 export const dictionaries = { en, "pt-BR": ptBR } as const;
