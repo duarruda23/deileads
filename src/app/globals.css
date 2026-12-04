@@ -267,3 +267,148 @@ html[data-theme="rose"] {
     @apply font-sans;
   }
 }
+
+/* ============================================================
+ * Marca Clínica Velar (só com NEXT_PUBLIC_BRAND=velar, que põe
+ * data-brand="velar" no <html>). Fonte: ClinicaVelar/tokens.css e
+ * 02_Design_System.md: monocromático frio (gelo, cinza, preto), sem
+ * cor de destaque, nunca dourado, Inter leve, cantos de 4px.
+ *
+ * O app foi desenhado escuro e usa slate/white fixos em ~2.500 classes.
+ * Em vez de reescrever 96 arquivos, aqui a escala slate é invertida
+ * para a paleta da Velar (Tailwind v4 lê essas classes de variáveis).
+ * O seletor html:root[data-brand] vence os html[data-theme] acima.
+ * ============================================================ */
+html:root[data-brand="velar"] {
+  color-scheme: light;
+
+  /* Escala slate invertida: o que era fundo escuro vira gelo/branco,
+     o que era texto claro vira grafite/preto. */
+  --color-slate-950: #F5F6F7;
+  --color-slate-900: #FFFFFF;
+  --color-slate-800: #EEF0F1;
+  --color-slate-700: #E2E4E6;
+  --color-slate-600: #C9CCCF;
+  --color-slate-500: #8A8E93;
+  --color-slate-400: #6E7277;
+  --color-slate-300: #44474B;
+  --color-slate-200: #2F3235;
+  --color-slate-100: #26282B;
+  --color-slate-50: #0E0E10;
+  --color-white: #0E0E10;
+
+  /* Cores de status: tons 300/400 (feitos para fundo escuro) viram o
+     tom 700, legível sobre branco. */
+  --color-emerald-300: oklch(50.8% .118 165.612);
+  --color-emerald-400: oklch(50.8% .118 165.612);
+  --color-green-300: oklch(52.7% .154 150.069);
+  --color-green-400: oklch(52.7% .154 150.069);
+  --color-red-300: oklch(50.5% .213 27.518);
+  --color-red-400: oklch(50.5% .213 27.518);
+  --color-amber-300: oklch(55.5% .163 48.998);
+  --color-amber-400: oklch(55.5% .163 48.998);
+  --color-yellow-300: oklch(55.4% .135 66.442);
+  --color-yellow-400: oklch(55.4% .135 66.442);
+  --color-orange-300: oklch(55.3% .195 38.402);
+  --color-orange-400: oklch(55.3% .195 38.402);
+  --color-blue-300: oklch(48.8% .243 264.376);
+  --color-blue-400: oklch(48.8% .243 264.376);
+  --color-sky-300: oklch(50% .134 242.749);
+  --color-sky-400: oklch(50% .134 242.749);
+  --color-cyan-300: oklch(52% .105 223.128);
+  --color-cyan-400: oklch(52% .105 223.128);
+  --color-teal-300: oklch(51.1% .096 186.391);
+  --color-teal-400: oklch(51.1% .096 186.391);
+  --color-indigo-300: oklch(45.7% .24 277.023);
+  --color-indigo-400: oklch(45.7% .24 277.023);
+  --color-violet-300: oklch(49.1% .27 292.581);
+  --color-violet-400: oklch(49.1% .27 292.581);
+  --color-purple-300: oklch(49.6% .265 301.924);
+  --color-purple-400: oklch(49.6% .265 301.924);
+  --color-pink-300: oklch(52.5% .223 3.958);
+  --color-pink-400: oklch(52.5% .223 3.958);
+  --color-rose-300: oklch(51.4% .222 16.935);
+  --color-rose-400: oklch(51.4% .222 16.935);
+
+  --background: #F5F6F7;
+  --foreground: #26282B;
+  --card: #FFFFFF;
+  --card-foreground: #26282B;
+  --popover: #FFFFFF;
+  --popover-foreground: #26282B;
+  --primary: #0E0E10;
+  --primary-foreground: #FFFFFF;
+  --primary-hover: #26282B;
+  --primary-soft: rgb(14 14 16 / 0.06);
+  --primary-soft-2: rgb(14 14 16 / 0.1);
+  --secondary: #EEF0F1;
+  --secondary-foreground: #26282B;
+  --muted: #EEF0F1;
+  --muted-foreground: #6E7277;
+  --accent: #EEF0F1;
+  --accent-foreground: #0E0E10;
+  --destructive: oklch(50.5% .213 27.518);
+  --border: #E2E4E6;
+  --input: #E2E4E6;
+  --ring: #8A8E93;
+  --chart-1: #0E0E10;
+  --chart-2: #8A8E93;
+  --chart-3: #44474B;
+  --chart-4: #C9CCCF;
+  --chart-5: #E2E4E6;
+  --radius: 0.25rem;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #26282B;
+  --sidebar-primary: #0E0E10;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #EEF0F1;
+  --sidebar-accent-foreground: #0E0E10;
+  --sidebar-border: #E2E4E6;
+  --sidebar-ring: #8A8E93;
+}
+
+/* Texto branco sobre fundo sólido colorido ou preto continua branco. */
+html[data-brand="velar"] [class^="bg-emerald"].text-white,
+html[data-brand="velar"] [class*=" bg-emerald"].text-white,
+html[data-brand="velar"] [class^="bg-green"].text-white,
+html[data-brand="velar"] [class*=" bg-green"].text-white,
+html[data-brand="velar"] [class^="bg-red"].text-white,
+html[data-brand="velar"] [class*=" bg-red"].text-white,
+html[data-brand="velar"] [class^="bg-blue"].text-white,
+html[data-brand="velar"] [class*=" bg-blue"].text-white,
+html[data-brand="velar"] [class^="bg-violet"].text-white,
+html[data-brand="velar"] [class*=" bg-violet"].text-white,
+html[data-brand="velar"] [class^="bg-indigo"].text-white,
+html[data-brand="velar"] [class*=" bg-indigo"].text-white,
+html[data-brand="velar"] [class^="bg-amber"].text-white,
+html[data-brand="velar"] [class*=" bg-amber"].text-white,
+html[data-brand="velar"] [class^="bg-rose"].text-white,
+html[data-brand="velar"] [class*=" bg-rose"].text-white,
+html[data-brand="velar"] [class^="bg-sky"].text-white,
+html[data-brand="velar"] [class*=" bg-sky"].text-white,
+html[data-brand="velar"] [class^="bg-teal"].text-white,
+html[data-brand="velar"] [class*=" bg-teal"].text-white,
+html[data-brand="velar"] [class^="bg-orange"].text-white,
+html[data-brand="velar"] [class*=" bg-orange"].text-white,
+html[data-brand="velar"] [class^="bg-purple"].text-white,
+html[data-brand="velar"] [class*=" bg-purple"].text-white,
+html[data-brand="velar"] [class^="bg-pink"].text-white,
+html[data-brand="velar"] [class*=" bg-pink"].text-white,
+html[data-brand="velar"] [class^="bg-cyan"].text-white,
+html[data-brand="velar"] [class*=" bg-cyan"].text-white,
+html[data-brand="velar"] [class^="bg-primary"].text-white,
+html[data-brand="velar"] [class*=" bg-primary"].text-white,
+html[data-brand="velar"] [class^="bg-destructive"].text-white,
+html[data-brand="velar"] [class*=" bg-destructive"].text-white {
+  color: #FFFFFF;
+}
+html[data-brand="velar"] .bg-white {
+  background-color: #FFFFFF;
+}
+
+/* Títulos leves, como no site (peso 300–400, tracking levemente fechado). */
+html[data-brand="velar"] h1,
+html[data-brand="velar"] h2 {
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}

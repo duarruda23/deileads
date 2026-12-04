@@ -1,6 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
+import { IS_VELAR } from "@/lib/brand";
 
 import { useTheme } from "@/hooks/use-theme";
 import { THEMES, type ThemeId } from "@/lib/themes";
@@ -20,6 +21,14 @@ import { cn } from "@/lib/utils";
  */
 export function AppearancePanel() {
   const { theme, setTheme } = useTheme();
+  if (IS_VELAR) {
+    return (
+      <section className="space-y-2">
+        <h2 className="text-lg text-white">Aparência</h2>
+        <p className="text-sm text-slate-400">Esta instalação usa a identidade visual da Clínica Velar.</p>
+      </section>
+    );
+  }
   return (
     <section className="space-y-4">
       <div>

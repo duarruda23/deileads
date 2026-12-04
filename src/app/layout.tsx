@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { DEFAULT_THEME, STORAGE_KEY, THEME_IDS } from "@/lib/themes";
+import { BRAND, IS_VELAR } from "@/lib/brand";
 
 const inter = Inter({
   variable: "--font-sans",
@@ -13,8 +14,8 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "Deileads",
-    template: "%s — Deileads",
+    default: BRAND.name,
+    template: `%s · ${BRAND.name}`,
   },
   description: "Self-hostable CRM template for WhatsApp.",
   robots: {
@@ -32,8 +33,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#020617",
-  colorScheme: "dark",
+  themeColor: BRAND.themeColor,
+  colorScheme: BRAND.colorScheme,
 };
 
 // Inline boot script — runs before React hydrates so the user's
@@ -75,6 +76,7 @@ export default function RootLayout({
       // half-English UI, pt-BR users were always offered translation.
       translate="no"
       data-theme={DEFAULT_THEME}
+      data-brand={BRAND.id}
       className={`${inter.variable} h-full antialiased`}
       // The `theme-boot` script below rewrites `data-theme` on <html>
       // from localStorage before React hydrates, so for any non-default
@@ -106,14 +108,16 @@ export default function RootLayout({
         <ThemeProvider>
           {children}
           <Toaster
-            theme="dark"
+            theme={IS_VELAR ? "light" : "dark"}
             position="top-right"
             toastOptions={{
-              style: {
-                background: "rgb(30 41 59)",
-                border: "1px solid rgb(51 65 85)",
-                color: "white",
-              },
+              style: IS_VELAR
+                ? { background: "#FFFFFF", border: "1px solid #E2E4E6", color: "#26282B", borderRadius: 4 }
+                : {
+                    background: "rgb(30 41 59)",
+                    border: "1px solid rgb(51 65 85)",
+                    color: "white",
+                  },
             }}
           />
         </ThemeProvider>

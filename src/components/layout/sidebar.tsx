@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { BrandMark } from "@/components/brand/brand-mark";
+import { BRAND, IS_VELAR } from "@/lib/brand";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { cn } from "@/lib/utils";
@@ -192,10 +194,10 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-800 px-4">
           <Link href="/dashboard" className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <MessageSquare className="h-4 w-4" />
+              <BrandMark className={IS_VELAR ? "h-5 w-5" : "h-4 w-4"} />
             </div>
             <span className="text-sm font-semibold text-white">
-              Deileads
+              {BRAND.name}
             </span>
           </Link>
           <button

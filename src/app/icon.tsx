@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { IS_VELAR, VELAR_SYMBOL_PATH } from "@/lib/brand";
 
 // Replaces the default Next.js favicon with the brand mark — Hostinger
 // violet rounded square + white chat-square glyph — matching the
@@ -13,6 +14,19 @@ export const size = { width: 32, height: 32 };
 export const contentType = "image/png";
 
 export default function Icon() {
+  if (IS_VELAR) {
+    // Favicon da Clínica Velar: símbolo "CV" em preto sobre gelo (ClinicaVelar/favicon.png).
+    return new ImageResponse(
+      (
+        <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "#F5F6F7", borderRadius: 4 }}>
+          <svg width="28" height="19" viewBox="22 40 106 70">
+            <path fill="#0E0E10" d={VELAR_SYMBOL_PATH} />
+          </svg>
+        </div>
+      ),
+      { ...size },
+    );
+  }
   return new ImageResponse(
     (
       <div
