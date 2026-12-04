@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useTranslations } from '@/hooks/use-translations'
 import { useDocumentTitle } from '@/hooks/use-document-title'
 import { formatCurrency } from '@/lib/currency'
+import { formatNumber } from '@/lib/format'
 import {
   MessageSquare,
   UserPlus,
@@ -140,7 +141,7 @@ export default function DashboardPage() {
           <>
             <MetricCard
               title={t('dashboard.metric.activeConversations')}
-              value={metrics.activeConversations.current.toLocaleString()}
+              value={formatNumber(metrics.activeConversations.current)}
               icon={MessageSquare}
               delta={{
                 sign: metrics.activeConversations.previous,
@@ -149,7 +150,7 @@ export default function DashboardPage() {
             />
             <MetricCard
               title={t('dashboard.metric.newContactsToday')}
-              value={metrics.newContactsToday.current.toLocaleString()}
+              value={formatNumber(metrics.newContactsToday.current)}
               icon={UserPlus}
               delta={{
                 sign:
@@ -169,7 +170,7 @@ export default function DashboardPage() {
             />
             <MetricCard
               title={t('dashboard.metric.messagesSentToday')}
-              value={metrics.messagesSentToday.current.toLocaleString()}
+              value={formatNumber(metrics.messagesSentToday.current)}
               icon={Send}
               delta={{
                 sign:
@@ -231,5 +232,5 @@ function deltaLabel(
 ): string {
   if (delta === 0) return t('dashboard.delta.noChange', { suffix })
   const sign = delta > 0 ? '+' : ''
-  return `${sign}${delta.toLocaleString()} ${suffix}`
+  return `${sign}${formatNumber(delta)} ${suffix}`
 }

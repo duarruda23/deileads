@@ -152,7 +152,7 @@ export type DictKey = keyof typeof en;
 const corePtBR: Record<keyof typeof coreEn, string> = {
   // Sidebar
   "nav.dashboard": "Painel",
-  "nav.inbox": "Caixa de entrada",
+  "nav.inbox": "Conversas",
   "nav.contacts": "Contatos",
   "nav.pipelines": "Funis",
   "nav.tasks": "Tarefas",
@@ -169,50 +169,50 @@ const corePtBR: Record<keyof typeof coreEn, string> = {
   // Dashboard page
   "dashboard.title": "Painel",
   "dashboard.subtitle":
-    "Análises em tempo real de conversas, contatos, negócios, disparos e automações.",
-  "dashboard.metric.activeConversations": "Conversas Ativas",
-  "dashboard.metric.newContactsToday": "Novos Contatos Hoje",
-  "dashboard.metric.openDealsValue": "Valor em Negócios Abertos",
-  "dashboard.metric.messagesSentToday": "Mensagens Enviadas Hoje",
-  "dashboard.openDeal": "negócio aberto",
-  "dashboard.openDeals": "negócios abertos",
+    "Resumo em tempo real das conversas, contatos, leads, disparos e automações.",
+  "dashboard.metric.activeConversations": "Conversas ativas",
+  "dashboard.metric.newContactsToday": "Contatos novos hoje",
+  "dashboard.metric.openDealsValue": "Valor dos leads em aberto",
+  "dashboard.metric.messagesSentToday": "Mensagens enviadas hoje",
+  "dashboard.openDeal": "lead em aberto",
+  "dashboard.openDeals": "leads em aberto",
   "dashboard.delta.noChange": "Sem alteração {suffix}",
-  "dashboard.delta.suffixNewToday": "novos hoje vs. ontem",
-  "dashboard.delta.suffixVsYesterday": "vs. ontem",
+  "dashboard.delta.suffixNewToday": "novos hoje em relação a ontem",
+  "dashboard.delta.suffixVsYesterday": "em relação a ontem",
 
   // Quick actions
-  "quickActions.newContact": "Novo Contato",
-  "quickActions.newDeal": "Novo Negócio",
-  "quickActions.newBroadcast": "Novo Disparo",
-  "quickActions.newAutomation": "Nova Automação",
+  "quickActions.newContact": "Novo contato",
+  "quickActions.newDeal": "Novo lead",
+  "quickActions.newBroadcast": "Novo disparo",
+  "quickActions.newAutomation": "Nova automação",
 
   // Conversations chart
-  "conversationsChart.title": "Conversas ao Longo do Tempo",
+  "conversationsChart.title": "Conversas por dia",
   "conversationsChart.subtitle": "Volume diário de mensagens por direção",
   "conversationsChart.days": "{n} dias",
   "conversationsChart.incoming": "Recebidas",
   "conversationsChart.outgoing": "Enviadas",
   "conversationsChart.tooltipIncoming": "recebidas",
   "conversationsChart.tooltipOutgoing": "enviadas",
-  "conversationsChart.emptyTitle": "Sem atividade de mensagens nesse período",
+  "conversationsChart.emptyTitle": "Nenhuma mensagem nesse período",
   "conversationsChart.emptyHint":
-    "Envie ou receba mensagens pra começar a preencher esse gráfico.",
+    "O gráfico se preenche conforme as mensagens chegam e saem.",
 
   // Pipeline donut
-  "pipelineDonut.title": "Valor do Funil",
-  "pipelineDonut.subtitle": "Negócios abertos por etapa",
+  "pipelineDonut.title": "Valor do funil",
+  "pipelineDonut.subtitle": "Leads em aberto por etapa",
   "pipelineDonut.total": "Total",
-  "pipelineDonut.deal": "negócio",
-  "pipelineDonut.deals": "negócios",
-  "pipelineDonut.emptyTitle": "Nenhum negócio aberto ainda",
+  "pipelineDonut.deal": "lead",
+  "pipelineDonut.deals": "leads",
+  "pipelineDonut.emptyTitle": "Nenhum lead em aberto ainda",
   "pipelineDonut.emptyHint":
-    "Crie negócios em Funis pra ver o detalhamento por etapa aqui.",
+    "Quando houver leads no funil, o valor por etapa aparece aqui.",
 
   // Response time chart
-  "responseTimeChart.title": "Tempo Médio de Primeira Resposta",
+  "responseTimeChart.title": "Tempo médio da primeira resposta",
   "responseTimeChart.subtitle":
-    "Minutos até responder a primeira mensagem sem resposta de um cliente, por dia da semana",
-  "responseTimeChart.target": "meta {n}m",
+    "Minutos até a primeira resposta a uma mensagem de cliente, por dia da semana",
+  "responseTimeChart.target": "meta: {n} min",
   "responseTimeChart.thisWeek": "Esta semana:",
   "responseTimeChart.lastWeek": "Semana passada:",
   "responseTimeChart.emptyTitle": "Nenhuma resposta registrada ainda",
@@ -220,18 +220,18 @@ const corePtBR: Record<keyof typeof coreEn, string> = {
     "Esse gráfico se preenche conforme você responde mensagens de clientes.",
 
   // Activity feed
-  "activityFeed.title": "Atividade Recente",
+  "activityFeed.title": "Atividade recente",
   "activityFeed.viewAll": "Ver tudo →",
   "activityFeed.showing": "Mostrando {shown} de {total}",
   "activityFeed.show": "Mostrar",
   "activityFeed.emptyTitle": "Nenhuma atividade ainda",
   "activityFeed.emptyHint":
-    "Atividades de mensagens, negócios, disparos e automações vão aparecer aqui.",
+    "Mensagens, leads, disparos e automações vão aparecer aqui.",
 
   // Settings → Profile
   "settingsProfile.title": "Perfil",
   "settingsProfile.subtitle":
-    "Como você aparece pelo app. Seu avatar e nome aparecem no cabeçalho, no menu lateral e em qualquer lugar que sua equipe te vê.",
+    "Como você aparece no sistema. Sua foto e seu nome aparecem no cabeçalho, no menu lateral e para a equipe.",
   "settingsProfile.uploadPhoto": "Enviar foto",
   "settingsProfile.changePhoto": "Trocar foto",
   "settingsProfile.remove": "Remover",
@@ -239,9 +239,9 @@ const corePtBR: Record<keyof typeof coreEn, string> = {
   "settingsProfile.displayName": "Nome de exibição",
   "settingsProfile.email": "E-mail",
   "settingsProfile.emailChangeNotice":
-    "Confira a caixa de entrada de {oldEmail} e {newEmail} — os dois precisam confirmar antes da troca valer.",
+    "Confira o e-mail em {oldEmail} e em {newEmail}: os dois precisam confirmar para a troca valer.",
   "settingsProfile.accountDetails": "Detalhes da conta",
-  "settingsProfile.role": "Papel",
+  "settingsProfile.role": "Função",
   "settingsProfile.joined": "Entrou em",
   "settingsProfile.userId": "ID do usuário",
   "settingsProfile.loading": "Carregando seu perfil…",

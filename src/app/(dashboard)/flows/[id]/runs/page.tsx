@@ -19,6 +19,15 @@ import { format, formatDistanceToNow } from "date-fns";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { useTranslations } from "@/hooks/use-translations";
+import { useDocumentTitle } from "@/hooks/use-document-title";
+import {
+  DATE_FNS_LOCALE,
+  formatDateTime,
+  formatNumber,
+  formatPhone,
+} from "@/lib/format";
+import type { DictKey } from "@/lib/i18n/dictionaries";
 
 /**
  * Run history viewer.
@@ -59,41 +68,43 @@ interface EventRow {
 
 const STATUS_META: Record<
   RunRow["status"],
-  { label: string; classes: string; icon: typeof Clock }
+  { labelKey: DictKey; classes: string; icon: typeof Clock }
 > = {
   active: {
-    label: "Active",
+    labelKey: "flows.runs.status.active",
     classes: "border-emerald-600/40 bg-emerald-500/10 text-emerald-300",
     icon: PlayCircle,
   },
   completed: {
-    label: "Completed",
+    labelKey: "flows.runs.status.completed",
     classes: "border-slate-700 bg-slate-800 text-slate-300",
     icon: CircleCheck,
   },
   handed_off: {
-    label: "Handed off",
+    labelKey: "flows.runs.status.handed_off",
     classes: "border-amber-600/40 bg-amber-500/10 text-amber-300",
     icon: UserPlus,
   },
   timed_out: {
-    label: "Timed out",
+    labelKey: "flows.runs.status.timed_out",
     classes: "border-slate-700 bg-slate-800/60 text-slate-400",
     icon: Clock,
   },
   paused_by_agent: {
-    label: "Paused by agent",
+    labelKey: "flows.runs.status.paused_by_agent",
     classes: "border-slate-700 bg-slate-800 text-slate-300",
     icon: PauseCircle,
   },
   failed: {
-    label: "Failed",
+    labelKey: "flows.runs.status.failed",
     classes: "border-red-600/40 bg-red-500/10 text-red-300",
     icon: CircleAlert,
   },
 };
 
 export default function FlowRunsPage() {
+  const { t } = useTranslations();
+  useDocumentTitle(t("flows.runs.title"));
   const router = useRouter();
   const params = useParams<{ id: string }>();
 
@@ -128,7 +139,7 @@ export default function FlowRunsPage() {
       } catch (err) {
         if (!cancelled) {
           console.error(err);
-          toast.error("Couldn't load runs.");
+          toast.error(t("flows.runs.loadError"));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -137,6 +148,7 @@ export default function FlowRunsPage() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t só muda com o idioma
   }, [params.id]);
 
   function toggle(runId: string) {
@@ -158,38 +170,36 @@ export default function FlowRunsPage() {
   if (notFound || !flow) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3">
-        <p className="text-sm text-slate-400">Flow not found.</p>
+        <p className="text-sm text-slate-400">{t("flows.notFound")}</p>
         <button
           type="button"
           onClick={() => router.push("/flows")}
           className="text-sm text-primary hover:opacity-80"
         >
-          ← Back to flows
+          {t("flows.backToFlows")}
         </button>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-4xl p-6">
+    <div className="mx-auto max-w-4xl p-4 sm:p-6">
       <button
         type="button"
         onClick={() => router.push(`/flows/${flow.id}`)}
-        className="mb-2 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300"
+        className="mb-2 inline-flex max-w-full items-center gap-1 text-xs text-slate-500 hover:text-slate-300"
       >
-        <ArrowLeft className="h-3 w-3" />
-        {flow.name}
+        <ArrowLeft className="h-3 w-3 shrink-0" />
+        <span className="truncate">{flow.name}</span>
       </button>
-      <h1 className="text-xl font-semibold text-white">Runs</h1>
+      <h1 className="text-xl font-semibold text-white">{t("flows.runs.title")}</h1>
       <p className="mt-1 text-sm text-slate-400">
-        The 50 most recent times this flow ran. Expand a row to see the engine&apos;s
-        per-step log.
+        {t("flows.runs.subtitle")}
       </p>
 
       {runs.length === 0 ? (
         <div className="mt-6 rounded-lg border border-dashed border-slate-700 bg-slate-900/50 px-6 py-12 text-center text-sm text-slate-400">
-          No runs yet. Trigger the flow from a personal WhatsApp number to see
-          it appear here.
+          {t("flows.runs.empty")}
         </div>
       ) : (
         <div className="mt-6 flex flex-col gap-2">
@@ -219,13 +229,17 @@ function RunCard({
   expanded: boolean;
   onToggle: () => void;
 }) {
+  const { t } = useTranslations();
   const meta = STATUS_META[run.status];
   const StatusIcon = meta.icon;
   const contactLabel =
-    run.contact?.name?.trim() || run.contact?.phone || "Unknown contact";
+    run.contact?.name?.trim() ||
+    (run.contact?.phone ? formatPhone(run.contact.phone) : "") ||
+    t("flows.runs.unknownContact");
   const duration = run.ended_at
     ? formatDistanceToNow(new Date(run.ended_at), {
         addSuffix: false,
+        locale: DATE_FNS_LOCALE,
       })
     : null;
   return (
@@ -247,20 +261,20 @@ function RunCard({
             </span>
             <Badge variant="outline" className={cn("gap-1", meta.classes)}>
               <StatusIcon className="h-3 w-3" />
-              {meta.label}
+              {t(meta.labelKey)}
             </Badge>
             {run.status === "active" && run.current_node_key && (
-              <code className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-                at {run.current_node_key}
+              <code className="max-w-full truncate rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+                {t("flows.runs.at", { key: run.current_node_key })}
               </code>
             )}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-            <span>Started {format(new Date(run.started_at), "PP p")}</span>
+            <span>{t("flows.runs.started", { date: formatDateTime(run.started_at) })}</span>
             {run.reprompt_count > 0 && (
-              <span>· {run.reprompt_count} re-prompts</span>
+              <span>{t("flows.runs.reprompts", { n: formatNumber(run.reprompt_count) })}</span>
             )}
-            {duration && <span>· ran for {duration}</span>}
+            {duration && <span>{t("flows.runs.ranFor", { duration })}</span>}
           </div>
         </div>
       </button>
@@ -269,7 +283,7 @@ function RunCard({
           {Object.keys(run.vars).length > 0 && (
             <details className="mb-3">
               <summary className="cursor-pointer text-xs text-slate-400">
-                Captured vars ({Object.keys(run.vars).length})
+                {t("flows.runs.vars", { n: formatNumber(Object.keys(run.vars).length) })}
               </summary>
               <pre className="mt-2 overflow-x-auto rounded-md bg-slate-950 p-2 text-[11px] text-slate-300">
                 {JSON.stringify(run.vars, null, 2)}
@@ -279,7 +293,7 @@ function RunCard({
           <div className="flex flex-col gap-1">
             {events.length === 0 ? (
               <p className="text-xs text-slate-500">
-                No events recorded for this run.
+                {t("flows.runs.noEvents")}
               </p>
             ) : (
               events.map((ev, ix) => <EventLine key={ix} ev={ev} />)
@@ -303,15 +317,29 @@ const EVENT_COLOR: Record<string, string> = {
   completed: "text-emerald-300",
 };
 
+const EVENT_LABEL_KEYS: Record<string, DictKey> = {
+  started: "flows.runs.event.started",
+  node_entered: "flows.runs.event.node_entered",
+  message_sent: "flows.runs.event.message_sent",
+  reply_received: "flows.runs.event.reply_received",
+  fallback_fired: "flows.runs.event.fallback_fired",
+  handoff: "flows.runs.event.handoff",
+  timeout: "flows.runs.event.timeout",
+  error: "flows.runs.event.error",
+  completed: "flows.runs.event.completed",
+};
+
 function EventLine({ ev }: { ev: EventRow }) {
+  const { t } = useTranslations();
   const cls = EVENT_COLOR[ev.event_type] ?? "text-slate-400";
+  const labelKey = EVENT_LABEL_KEYS[ev.event_type];
   return (
-    <div className="flex items-start gap-2 rounded-md px-2 py-1 text-xs">
-      <span className="w-32 shrink-0 text-[10px] text-slate-500">
+    <div className="flex flex-wrap items-start gap-x-2 gap-y-0.5 rounded-md px-2 py-1 text-xs sm:flex-nowrap">
+      <span className="w-14 shrink-0 text-[10px] text-slate-500 sm:w-32">
         {format(new Date(ev.created_at), "HH:mm:ss")}
       </span>
       <span className={cn("w-32 shrink-0 font-mono text-[10px]", cls)}>
-        {ev.event_type}
+        {labelKey ? t(labelKey) : ev.event_type}
       </span>
       {ev.node_key && (
         <code className="shrink-0 rounded bg-slate-800 px-1 py-0.5 text-[10px] text-slate-400">

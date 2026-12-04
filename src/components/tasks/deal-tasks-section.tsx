@@ -8,6 +8,8 @@ import { createClient } from '@/lib/supabase/client';
 import { dueBucket, formatDue } from '@/lib/tasks/status';
 import { getTaskType } from '@/lib/tasks/task-types';
 import { notifyTasksChanged } from '@/hooks/use-task-alerts';
+import { useTranslations } from '@/hooks/use-translations';
+import { formatDateTime } from '@/lib/format';
 import type { Task } from '@/types';
 import { Button } from '@/components/ui/button';
 import { TaskFormDialog } from './task-form-dialog';
@@ -33,6 +35,7 @@ export function DealTasksSection({
   onChanged?: () => void;
 }) {
   const supabase = createClient();
+  const { t } = useTranslations();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
@@ -74,10 +77,10 @@ export function DealTasksSection({
       .select('id');
     setTogglingId(null);
     if (error || !data?.length) {
-      toast.error('Não foi possível concluir a tarefa');
+      toast.error(t('tasks.completeFailed'));
       return;
     }
-    toast.success('Tarefa concluída');
+    toast.success(t('tasks.completed'));
     notifyTasksChanged();
     load();
     onChanged?.();
@@ -87,7 +90,7 @@ export function DealTasksSection({
     <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-900/50 p-3">
       <div className="flex items-center justify-between">
         <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
-          Tarefas
+          {t('tasks.section.title')}
         </p>
         {canEdit && (
           <Button
@@ -98,7 +101,7 @@ export function DealTasksSection({
             className="h-7 text-primary hover:bg-primary/10"
           >
             <CalendarPlus className="size-3.5" />
-            Nova tarefa
+            {t('tasks.new')}
           </Button>
         )}
       </div>
@@ -107,28 +110,29 @@ export function DealTasksSection({
         <div className="h-8 animate-pulse rounded bg-slate-800/60" />
       ) : tasks.length === 0 ? (
         <p className="text-xs text-orange-300/80">
-          Nenhuma tarefa aberta. Agende o próximo passo desse lead.
+          {t('tasks.section.empty')}
         </p>
       ) : (
         <ul className="space-y-1.5">
-          {tasks.map((t) => {
-            const type = getTaskType(t.task_type);
-            const bucket = dueBucket(t);
+          {tasks.map((task) => {
+            const type = getTaskType(task.task_type);
+            const bucket = dueBucket(task);
             return (
-              <li key={t.id} className="flex items-center gap-2 text-sm">
+              <li key={task.id} className="flex items-center gap-2 text-sm">
                 <button
                   type="button"
-                  title="Concluir"
-                  disabled={!canEdit || togglingId === t.id}
-                  onClick={() => complete(t)}
+                  title={t('tasks.complete')}
+                  disabled={!canEdit || togglingId === task.id}
+                  onClick={() => complete(task)}
                   className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-slate-600 hover:border-primary hover:text-primary disabled:opacity-50"
                 >
                   <Check className="h-3 w-3 opacity-0 hover:opacity-100" />
                 </button>
                 <type.icon className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span className="min-w-0 flex-1 truncate text-slate-200">{t.title}</span>
-                {t.due_at && (
+                <span className="min-w-0 flex-1 truncate text-slate-200">{task.title}</span>
+                {task.due_at && (
                   <span
+                    title={formatDateTime(task.due_at)}
                     className={`shrink-0 text-xs ${
                       bucket === 'overdue'
                         ? 'text-red-400'
@@ -137,7 +141,7 @@ export function DealTasksSection({
                           : 'text-slate-500'
                     }`}
                   >
-                    {formatDue(t.due_at)}
+                    {formatDue(task.due_at)}
                   </span>
                 )}
               </li>

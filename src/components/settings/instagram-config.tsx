@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useTranslations } from '@/hooks/use-translations';
 
 interface HealthPayload {
   connected: boolean;
@@ -26,6 +27,7 @@ interface HealthPayload {
 }
 
 export function InstagramConfig() {
+  const { t } = useTranslations();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -50,7 +52,7 @@ export function InstagramConfig() {
       });
       const payload = (await response.json()) as HealthPayload;
       if (!response.ok)
-        throw new Error(payload.message || 'Falha ao carregar configuração');
+        throw new Error(payload.message || t('settings.ig.loadConfigError'));
       setConnected(payload.connected);
       setPageId(payload.config?.page_id || '');
       setInstagramAccountId(payload.config?.ig_business_account_id || '');
@@ -60,7 +62,7 @@ export function InstagramConfig() {
       toast.error(
         err instanceof Error
           ? err.message
-          : 'Falha ao carregar a configuração do Instagram'
+          : t('settings.ig.loadError')
       );
     } finally {
       setLoading(false);
@@ -69,6 +71,7 @@ export function InstagramConfig() {
 
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function save() {
@@ -77,9 +80,7 @@ export function InstagramConfig() {
       !accessToken.trim() ||
       !verifyToken.trim()
     ) {
-      toast.error(
-        'Preencha o ID da conta do Instagram, o Access Token e o Verify Token'
-      );
+      toast.error(t('settings.ig.missingFields'));
       return;
     }
     setSaving(true);
@@ -96,14 +97,14 @@ export function InstagramConfig() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        toast.error(payload.error || 'Falha ao salvar a configuração do Instagram');
+        toast.error(payload.error || t('settings.ig.saveError'));
         return;
       }
       if (payload.subscription_error) {
         setErrorMessage(payload.subscription_error);
-        toast.warning('Credenciais salvas, mas a assinatura do webhook falhou');
+        toast.warning(t('settings.ig.subscriptionFailed'));
       } else {
-        toast.success('Instagram conectado e assinado');
+        toast.success(t('settings.ig.connectedToast'));
       }
       setAccessToken('');
       setVerifyToken('');
@@ -116,14 +117,14 @@ export function InstagramConfig() {
   async function disconnect() {
     const response = await fetch('/api/instagram/config', { method: 'DELETE' });
     if (!response.ok) {
-      toast.error('Falha ao desconectar o Instagram');
+      toast.error(t('settings.ig.disconnectError'));
       return;
     }
     setConnected(false);
     setUsername('');
     setPageId('');
     setInstagramAccountId('');
-    toast.success('Instagram desconectado');
+    toast.success(t('settings.ig.disconnected'));
   }
 
   if (loading) {
@@ -139,17 +140,15 @@ export function InstagramConfig() {
       {connected && (
         <Alert className="border-emerald-500/40 bg-emerald-500/10 text-emerald-200">
           <CheckCircle2 className="size-4" />
-          <AlertTitle>Instagram conectado</AlertTitle>
+          <AlertTitle>{t('settings.ig.connectedTitle')}</AlertTitle>
           <AlertDescription>
-            {username ? `@${username}` : instagramAccountId} já está pronta pra
-            receber DMs — mensagens diretas do Instagram viram lead/conversa
-            automaticamente aqui no Deileads.
+            {username ? `@${username}` : instagramAccountId} {t('settings.ig.connectedBody')}
           </AlertDescription>
         </Alert>
       )}
       {errorMessage && (
         <Alert className="border-amber-500/40 bg-amber-500/10 text-amber-200">
-          <AlertTitle>Conexão precisa de atenção</AlertTitle>
+          <AlertTitle>{t('settings.ig.needsAttention')}</AlertTitle>
           <AlertDescription>{errorMessage}</AlertDescription>
         </Alert>
       )}
@@ -157,32 +156,29 @@ export function InstagramConfig() {
       <Card className="border-slate-700 bg-slate-900 ring-0">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-white">
-            <Camera className="size-5" /> Integração com Instagram (Direct)
+            <Camera className="size-5 shrink-0" /> {t('settings.ig.title')}
           </CardTitle>
           {!connected && (
             <p className="text-sm text-slate-400">
-              Conecta a conta profissional do Instagram pra que as mensagens
-              diretas (DMs) recebidas apareçam e possam ser respondidas direto
-              por aqui. Precisa de uma conta Instagram profissional
-              (Empresarial ou Criador de conteúdo) e de um app criado em{' '}
+              {t('settings.ig.intro')}{' '}
               <span className="text-slate-300">developers.facebook.com</span>.
             </p>
           )}
         </CardHeader>
         <CardContent className="space-y-4">
           <Field
-            label="ID da conta profissional do Instagram"
+            label={t('settings.ig.accountIdLabel')}
             value={instagramAccountId}
             onChange={setInstagramAccountId}
             placeholder="1784…"
-            hint="No painel do seu app em developers.facebook.com → Instagram → API Setup with Instagram Login, copie o 'Instagram user ID' da conta conectada."
+            hint={t('settings.ig.accountIdHint')}
           />
           <Field
-            label="ID da Página do Facebook (opcional pra Instagram Login)"
+            label={t('settings.ig.pageIdLabel')}
             value={pageId}
             onChange={setPageId}
-            placeholder="Só necessário em integrações via Página vinculada"
-            hint="Preencha apenas se sua conta do Instagram estiver conectada a uma Página do Facebook (fluxo mais antigo). Pra Instagram Login direto, pode deixar em branco."
+            placeholder={t('settings.ig.pageIdPlaceholder')}
+            hint={t('settings.ig.pageIdHint')}
           />
           <Field
             label="Access Token"
@@ -191,18 +187,18 @@ export function InstagramConfig() {
             secret={!showSecrets}
             placeholder={
               connected
-                ? 'Preencha de novo pra atualizar a configuração'
-                : 'Token de acesso gerado no painel da Meta'
+                ? t('settings.ig.tokenPlaceholderConnected')
+                : t('settings.ig.tokenPlaceholder')
             }
-            hint="Gerado em developers.facebook.com → seu app → Configurações do app → Configurações Básicas, ou via Explorador da API Graph com as permissões do Instagram Messaging concedidas."
+            hint={t('settings.ig.tokenHint')}
           />
           <Field
             label="Webhook Verify Token"
             value={verifyToken}
             onChange={setVerifyToken}
             secret={!showSecrets}
-            placeholder="Um valor privado que você mesmo inventa"
-            hint="Você cria essa palavra-chave (qualquer texto). Cole exatamente o mesmo valor no campo 'Verify Token' quando cadastrar o webhook abaixo lá no painel da Meta."
+            placeholder={t('settings.ig.verifyPlaceholder')}
+            hint={t('settings.ig.verifyHint')}
           />
           <button
             type="button"
@@ -214,10 +210,10 @@ export function InstagramConfig() {
             ) : (
               <Eye className="size-3" />
             )}
-            {showSecrets ? 'Ocultar valores' : 'Mostrar valores'}
+            {showSecrets ? t('settings.hideValues') : t('settings.showValues')}
           </button>
           <div className="space-y-2">
-            <Label className="text-slate-300">URL de callback do webhook</Label>
+            <Label className="text-slate-300">{t('settings.ig.callbackLabel')}</Label>
             <Input
               readOnly
               value={webhookUrl}
@@ -225,9 +221,7 @@ export function InstagramConfig() {
               onFocus={(event) => event.currentTarget.select()}
             />
             <p className="text-xs text-slate-500">
-              Cole essa URL no painel da Meta em Instagram → Configuração →
-              Webhooks, junto com o mesmo Verify Token de cima, e assine o
-              campo &quot;messages&quot;.
+              {t('settings.ig.callbackHint')}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -236,8 +230,7 @@ export function InstagramConfig() {
               disabled={saving}
               className="bg-primary text-primary-foreground hover:bg-primary/90"
             >
-              {saving && <Loader2 className="size-4 animate-spin" />} Salvar e
-              assinar
+              {saving && <Loader2 className="size-4 animate-spin" />} {t('settings.ig.saveSubscribe')}
             </Button>
             {connected && (
               <Button
@@ -245,7 +238,7 @@ export function InstagramConfig() {
                 onClick={disconnect}
                 className="border-red-500/40 text-red-300 hover:bg-red-500/10"
               >
-                <Trash2 className="size-4" /> Desconectar
+                <Trash2 className="size-4" /> {t('settings.disconnect')}
               </Button>
             )}
           </div>

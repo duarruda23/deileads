@@ -5,7 +5,9 @@ import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import type { Conversation, ConversationStatus } from '@/types';
 import { Search, ChevronDown, Camera, MessageCircle } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { formatListTimestamp, formatPhone } from '@/lib/format';
+import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
 import { Input } from '@/components/ui/input';
 import {
   DropdownMenu,
@@ -13,7 +15,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 interface ConversationListProps {
@@ -36,12 +37,18 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
   closed: 'bg-slate-500',
 };
 
-const FILTER_OPTIONS: { label: string; value: ConversationStatus | 'all' }[] = [
-  { label: 'All', value: 'all' },
-  { label: 'Open', value: 'open' },
-  { label: 'Pending', value: 'pending' },
-  { label: 'Closed', value: 'closed' },
+const FILTER_OPTIONS: { labelKey: DictKey; value: ConversationStatus | 'all' }[] = [
+  { labelKey: 'inbox.status.all', value: 'all' },
+  { labelKey: 'inbox.status.open', value: 'open' },
+  { labelKey: 'inbox.status.pending', value: 'pending' },
+  { labelKey: 'inbox.status.closed', value: 'closed' },
 ];
+
+const STATUS_LABEL_KEYS: Record<ConversationStatus, DictKey> = {
+  open: 'inbox.status.open',
+  pending: 'inbox.status.pending',
+  closed: 'inbox.status.closed',
+};
 
 export function ConversationList({
   activeConversationId,
@@ -50,6 +57,7 @@ export function ConversationList({
   onConversationsLoaded,
   resyncToken = 0,
 }: ConversationListProps) {
+  const { t } = useTranslations();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ConversationStatus | 'all'>('all');
   const [loading, setLoading] = useState(true);
@@ -116,6 +124,9 @@ export function ConversationList({
 
     if (search.trim()) {
       const q = search.toLowerCase();
+      // Busca por telefone também funciona com o número formatado
+      // ("(81) 9 9999-9999"): compara só os dígitos.
+      const qDigits = q.replace(/\D/g, '');
       result = result.filter((c) => {
         const name = c.contact?.name?.toLowerCase() ?? '';
         const phone = c.contact?.phone?.toLowerCase() ?? '';
@@ -124,6 +135,7 @@ export function ConversationList({
         return (
           name.includes(q) ||
           phone.includes(q) ||
+          (qDigits.length >= 3 && phone.replace(/\D/g, '').includes(qDigits)) ||
           instagram.includes(q) ||
           lastMsg.includes(q)
         );
@@ -161,14 +173,14 @@ export function ConversationList({
           <Input
             value={search}
             onChange={handleSearchChange}
-            placeholder="Search conversations..."
-            className="focus:border-primary/50 border-slate-700 bg-slate-800 pl-9 text-sm text-white placeholder-slate-500"
+            placeholder={t('inbox.list.searchPlaceholder')}
+            className="focus:border-primary/50 border-slate-700 bg-slate-800 pl-9 text-base text-white sm:text-sm placeholder-slate-500"
           />
         </div>
 
         <DropdownMenu>
           <DropdownMenuTrigger className="inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs text-slate-400 hover:bg-slate-800 hover:text-white">
-            {activeFilter?.label ?? 'All'}
+            {t(activeFilter?.labelKey ?? 'inbox.status.all')}
             <ChevronDown className="h-3 w-3" />
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -184,7 +196,7 @@ export function ConversationList({
                   filter === opt.value ? 'text-primary' : 'text-slate-300'
                 )}
               >
-                {opt.label}
+                {t(opt.labelKey)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -204,7 +216,7 @@ export function ConversationList({
           </div>
         ) : filtered.length === 0 ? (
           <div className="px-4 py-12 text-center">
-            <p className="text-sm text-slate-500">No conversations found</p>
+            <p className="text-sm text-slate-500">{t('inbox.list.empty')}</p>
           </div>
         ) : (
           <div className="flex flex-col">
@@ -234,20 +246,21 @@ function ConversationItem({
   isActive,
   onSelect,
 }: ConversationItemProps) {
+  const { t } = useTranslations();
   const contact = conversation.contact;
   const displayName =
-    contact?.name || contact?.instagram_username || contact?.phone || 'Unknown';
+    contact?.name ||
+    contact?.instagram_username ||
+    formatPhone(contact?.phone) ||
+    t('inbox.unknownContact');
   const initials = displayName.charAt(0).toUpperCase();
 
   const handleClick = useCallback(() => {
     onSelect(conversation);
   }, [onSelect, conversation]);
 
-  const timeAgo = conversation.last_message_at
-    ? formatDistanceToNow(new Date(conversation.last_message_at), {
-        addSuffix: false,
-      })
-    : '';
+  // Hora se for hoje, "Ontem", dia da semana ou data (padrão de lista de conversas).
+  const timeAgo = formatListTimestamp(conversation.last_message_at);
 
   return (
     <button
@@ -286,7 +299,7 @@ function ConversationItem({
               <MessageCircle className="size-3 shrink-0 text-emerald-400" />
             )}
             <p className="truncate text-xs text-slate-400">
-              {conversation.last_message_text || 'No messages yet'}
+              {conversation.last_message_text || t('inbox.noMessagesYet')}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -300,7 +313,7 @@ function ConversationItem({
                 'h-2 w-2 rounded-full',
                 STATUS_COLORS[conversation.status]
               )}
-              title={conversation.status}
+              title={t(STATUS_LABEL_KEYS[conversation.status])}
             />
           </div>
         </div>

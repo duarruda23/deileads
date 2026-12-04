@@ -3,6 +3,7 @@
 import { GitBranch } from 'lucide-react'
 import type { PipelineDonutData } from '@/lib/dashboard/types'
 import { formatCurrencyShort } from '@/lib/currency'
+import { tStatic } from '@/lib/i18n/t'
 import { EmptyState } from './empty-state'
 import { Skeleton } from './skeleton'
 import { useTranslations } from '@/hooks/use-translations'
@@ -98,7 +99,7 @@ function Donut({ data, currency, totalLabel }: { data: PipelineDonutData; curren
 
   return (
     <div className="flex items-center justify-center">
-      <svg viewBox={`0 0 ${size} ${size}`} className="h-48 w-48" role="img" aria-label="Pipeline value by stage">
+      <svg viewBox={`0 0 ${size} ${size}`} className="h-48 w-48" role="img" aria-label={tStatic('common.chart.pipelineByStage')}>
         {/* background ring */}
         <circle cx={cx} cy={cy} r={r} fill="none" stroke="rgb(30 41 59)" strokeWidth={ringWidth} />
         {segments.map((seg) => (

@@ -7,6 +7,7 @@ import { EmptyState } from './empty-state'
 import { Skeleton } from './skeleton'
 import { cn } from '@/lib/utils'
 import { useTranslations } from '@/hooks/use-translations'
+import { formatShortDay, formatWeekdayShort } from '@/lib/format'
 
 type RangeDays = 7 | 30 | 90
 
@@ -49,7 +50,7 @@ export function ConversationsChart({ series, loading, range, onRangeChange }: Co
 
   return (
     <section className="flex h-full flex-col rounded-xl border border-slate-800 bg-slate-900">
-      <header className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
         <div>
           <h2 className="text-sm font-semibold text-white">{t('conversationsChart.title')}</h2>
           <p className="mt-0.5 text-xs text-slate-500">{t('conversationsChart.subtitle')}</p>
@@ -83,7 +84,7 @@ export function ConversationsChart({ series, loading, range, onRangeChange }: Co
             hint={t('conversationsChart.emptyHint')}
           />
         ) : (
-          <LineSvg data={data} maxY={maxY} ticks={niceTicks} incomingLabel={t('conversationsChart.tooltipIncoming')} outgoingLabel={t('conversationsChart.tooltipOutgoing')} />
+          <LineSvg data={data} maxY={maxY} ticks={niceTicks} incomingLabel={t('conversationsChart.tooltipIncoming')} outgoingLabel={t('conversationsChart.tooltipOutgoing')} ariaLabel={t('common.chart.conversationsPerDay')} />
         )}
       </div>
 
@@ -105,12 +106,14 @@ function LineSvg({
   ticks,
   incomingLabel,
   outgoingLabel,
+  ariaLabel,
 }: {
   data: ConversationsSeriesPoint[]
   maxY: number
   ticks: number[]
   incomingLabel: string
   outgoingLabel: string
+  ariaLabel: string
 }) {
   // Hover state: both the snapped index AND the tooltip's pixel
   // offset inside the wrapper div. They're stored together so the
@@ -201,7 +204,7 @@ function LineSvg({
         viewBox={`0 0 ${VB_W} ${VB_H}`}
         className="h-[240px] w-full"
         role="img"
-        aria-label="Conversations per day"
+        aria-label={ariaLabel}
       >
         {/* Y-axis gridlines + labels */}
         {ticks.map((t) => {
@@ -316,17 +319,18 @@ function LegendDot({ color, label }: { color: string; label: string }) {
 }
 
 function shortDayLabel(key: string): string {
-  // key is YYYY-MM-DD; return "Apr 17"-style. Using Date with an
-  // appended time avoids timezone-shift surprises across midnight.
-  const [y, m, d] = key.split('-').map(Number)
-  const date = new Date(y, m - 1, d)
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  // key is YYYY-MM-DD. Meio-dia UTC evita que o fuso troque o dia.
+  return formatShortDay(dayKeyToDate(key))
 }
 
 function longDayLabel(key: string): string {
+  const date = dayKeyToDate(key)
+  return `${formatWeekdayShort(date)} ${formatShortDay(date)}`
+}
+
+function dayKeyToDate(key: string): Date {
   const [y, m, d] = key.split('-').map(Number)
-  const date = new Date(y, m - 1, d)
-  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+  return new Date(Date.UTC(y, m - 1, d, 12))
 }
 
 /**

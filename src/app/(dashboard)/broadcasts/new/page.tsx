@@ -12,16 +12,21 @@ import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { Check } from 'lucide-react';
+import { useDocumentTitle } from '@/hooks/use-document-title';
+import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
 
-const steps = [
-  { label: 'Template', key: 'template' },
-  { label: 'Audience', key: 'audience' },
-  { label: 'Personalize', key: 'personalize' },
-  { label: 'Send', key: 'send' },
-] as const;
+const steps: readonly { labelKey: DictKey; key: string }[] = [
+  { labelKey: 'broadcasts.wizard.step.template', key: 'template' },
+  { labelKey: 'broadcasts.wizard.step.audience', key: 'audience' },
+  { labelKey: 'broadcasts.wizard.step.personalize', key: 'personalize' },
+  { labelKey: 'broadcasts.wizard.step.send', key: 'send' },
+];
 
 export default function NewBroadcastPage() {
   const router = useRouter();
+  const { t } = useTranslations();
+  useDocumentTitle(t('broadcasts.wizard.title'));
   const { accountId } = useAuth();
   const { createAndSendBroadcast, isProcessing, progress } = useBroadcastSending();
 
@@ -63,7 +68,7 @@ export default function NewBroadcastPage() {
     } catch (err) {
       // Previously swallowed with console.error — the wizard would
       // just no-op, leaving the user confused. Surface the reason.
-      const message = err instanceof Error ? err.message : 'Broadcast failed';
+      const message = err instanceof Error ? err.message : t('broadcasts.wizard.failed');
       console.error('Broadcast failed:', err);
       toast.error(message);
     }
@@ -80,7 +85,7 @@ export default function NewBroadcastPage() {
    */
   async function handleSaveDraft() {
     if (!template || !name.trim()) {
-      toast.error('Give the broadcast a name before saving a draft.');
+      toast.error(t('broadcasts.wizard.nameRequired'));
       return;
     }
     const supabase = createClient();
@@ -89,11 +94,11 @@ export default function NewBroadcastPage() {
     } = await supabase.auth.getSession();
     const user = session?.user;
     if (!user) {
-      toast.error('Not signed in.');
+      toast.error(t('broadcasts.wizard.notSignedIn'));
       return;
     }
     if (!accountId) {
-      toast.error('Your profile is not linked to an account.');
+      toast.error(t('broadcasts.wizard.noAccount'));
       return;
     }
 
@@ -118,10 +123,10 @@ export default function NewBroadcastPage() {
     });
 
     if (error) {
-      toast.error(`Failed to save draft: ${error.message}`);
+      toast.error(t('broadcasts.wizard.draftFailed', { error: error.message }));
       return;
     }
-    toast.success('Draft saved');
+    toast.success(t('broadcasts.wizard.draftSaved'));
     router.push('/broadcasts');
   }
 
@@ -129,9 +134,9 @@ export default function NewBroadcastPage() {
     <div className="mx-auto max-w-3xl space-y-8">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-white">New Broadcast</h1>
+        <h1 className="text-2xl font-bold text-white">{t('broadcasts.wizard.title')}</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Create and send a broadcast message to your contacts.
+          {t('broadcasts.wizard.subtitle')}
         </p>
       </div>
 
@@ -160,12 +165,12 @@ export default function NewBroadcastPage() {
                     isActive ? 'text-white' : isCompleted ? 'text-primary' : 'text-slate-500'
                   }`}
                 >
-                  {step.label}
+                  {t(step.labelKey)}
                 </span>
               </div>
               {index < steps.length - 1 && (
                 <div
-                  className={`mx-3 h-px flex-1 ${
+                  className={`mx-2 h-px flex-1 sm:mx-3 ${
                     index < currentStep ? 'bg-primary' : 'bg-slate-800'
                   }`}
                 />
@@ -176,7 +181,7 @@ export default function NewBroadcastPage() {
       </div>
 
       {/* Step Content */}
-      <div className="relative min-h-[400px]">
+      <div className="relative min-h-[400px] min-w-0">
         <div
           className="transition-all duration-300 ease-in-out"
           style={{

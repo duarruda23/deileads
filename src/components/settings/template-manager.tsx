@@ -14,6 +14,9 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useTranslations } from '@/hooks/use-translations';
+import { IS_VELAR } from '@/lib/brand';
+import type { DictKey } from '@/lib/i18n/dictionaries';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -50,6 +53,26 @@ const CATEGORIES = ['Marketing', 'Utility', 'Authentication'] as const;
 type HeaderFormat = 'none' | 'text' | 'image' | 'video' | 'document';
 const HEADER_FORMATS: HeaderFormat[] = ['none', 'text', 'image', 'video', 'document'];
 
+// Rótulos de exibição (o valor gravado continua o enum da Meta).
+const CATEGORY_LABEL: Record<string, DictKey> = {
+  Marketing: 'settings.templates.category.Marketing',
+  Utility: 'settings.templates.category.Utility',
+  Authentication: 'settings.templates.category.Authentication',
+};
+const HEADER_LABEL: Record<HeaderFormat, DictKey> = {
+  none: 'settings.templates.header.none',
+  text: 'settings.templates.header.text',
+  image: 'settings.templates.header.image',
+  video: 'settings.templates.header.video',
+  document: 'settings.templates.header.document',
+};
+const BUTTON_TYPE_LABEL: Record<TemplateButton['type'], DictKey> = {
+  QUICK_REPLY: 'settings.templates.btn.QUICK_REPLY',
+  URL: 'settings.templates.btn.URL',
+  PHONE_NUMBER: 'settings.templates.btn.PHONE_NUMBER',
+  COPY_CODE: 'settings.templates.btn.COPY_CODE',
+};
+
 const categoryColors: Record<string, string> = {
   Marketing: 'bg-purple-600/20 text-purple-400 border-purple-600/30',
   Utility: 'bg-blue-600/20 text-blue-400 border-blue-600/30',
@@ -73,7 +96,8 @@ interface TemplateFormData {
 const emptyForm: TemplateFormData = {
   name: '',
   category: 'Marketing',
-  language: 'en_US',
+  // Na Velar os modelos são em português do Brasil.
+  language: IS_VELAR ? 'pt_BR' : 'en_US',
   header_format: 'none',
   header_content: '',
   header_media_url: '',
@@ -119,6 +143,7 @@ function emptyButton(type: TemplateButton['type']): TemplateButton {
 
 export function TemplateManager() {
   const supabase = createClient();
+  const { t } = useTranslations();
   const { user, loading: authLoading } = useAuth();
 
   const [loading, setLoading] = useState(true);
@@ -186,7 +211,7 @@ export function TemplateManager() {
       setTemplates(data || []);
     } catch (err) {
       console.error('Failed to fetch templates:', err);
-      toast.error('Failed to load templates');
+      toast.error(t('settings.templates.loadError'));
     } finally {
       setLoading(false);
     }
@@ -262,7 +287,10 @@ export function TemplateManager() {
       const data = await res.json();
       if (!res.ok) {
         throw new Error(
-          data?.error || `${isEdit ? 'Edit' : 'Submit'} failed (HTTP ${res.status})`,
+          data?.error ||
+            t(isEdit ? 'settings.templates.editFailed' : 'settings.templates.submitFailed', {
+              status: res.status,
+            }),
         );
       }
       // Refresh first, then close — re-opening the dialog
@@ -271,18 +299,18 @@ export function TemplateManager() {
       toast.success(
         data.dry_run
           ? isEdit
-            ? 'Template updated (dry-run — no Meta call)'
-            : 'Template saved (dry-run — no Meta call)'
+            ? t('settings.templates.dryUpdated')
+            : t('settings.templates.drySaved')
           : isEdit
-            ? 'Edit submitted — Meta typically reviews within 24 hours.'
-            : 'Submitted to Meta — typical review time is 24 hours. Status updates automatically.',
+            ? t('settings.templates.editSubmitted')
+            : t('settings.templates.submitted'),
       );
       setDialogOpen(false);
       setForm(emptyForm);
       setEditingId(null);
     } catch (err) {
       console.error('Submit error:', err);
-      toast.error(err instanceof Error ? err.message : 'Failed to submit');
+      toast.error(err instanceof Error ? err.message : t('settings.templates.submitError'));
     } finally {
       setSubmitting(false);
     }
@@ -295,12 +323,18 @@ export function TemplateManager() {
       const res = await fetch('/api/whatsapp/templates/sync', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data?.error || `Sync failed (HTTP ${res.status})`);
+        throw new Error(data?.error || t('settings.templates.syncFailed', { status: res.status }));
       }
       toast.success(
-        `Synced ${data.total} template${data.total === 1 ? '' : 's'} from Meta` +
+        t(data.total === 1 ? 'settings.templates.syncedOne' : 'settings.templates.synced', {
+          n: data.total,
+        }) +
           (data.inserted || data.updated
-            ? ` (${data.inserted} new, ${data.updated} updated)`
+            ? ' ' +
+              t('settings.templates.syncedDetail', {
+                inserted: data.inserted,
+                updated: data.updated,
+              })
             : ''),
       );
       if (Array.isArray(data.errors) && data.errors.length > 0) {
@@ -309,22 +343,24 @@ export function TemplateManager() {
             `${e.name} (${e.language})`,
         );
         const suffix =
-          data.errors.length > 3 ? `, +${data.errors.length - 3} more` : '';
-        toast.error(`Failed to sync: ${preview.join(', ')}${suffix}`);
+          data.errors.length > 3
+            ? t('settings.templates.syncMore', { n: data.errors.length - 3 })
+            : '';
+        toast.error(t('settings.templates.syncSomeFailed', { list: preview.join(', ') + suffix }));
       }
       if (data.truncated) {
         // Use error (not warning) so the message survives long
         // enough to read — sonner's `warning` auto-dismisses on
         // the same short timer as `success`.
         toast.error(
-          'Synced the first 2000 templates only — your account has more. Sync again to continue, or contact support if this persists.',
+          t('settings.templates.syncTruncated'),
           { duration: 10000 },
         );
       }
       await fetchTemplates(user.id);
     } catch (err) {
       console.error('Template sync error:', err);
-      toast.error(err instanceof Error ? err.message : 'Failed to sync templates');
+      toast.error(err instanceof Error ? err.message : t('settings.templates.syncError'));
     } finally {
       setSyncing(false);
     }
@@ -343,14 +379,14 @@ export function TemplateManager() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.error || `Delete failed (HTTP ${res.status})`);
+        throw new Error(data?.error || t('settings.templates.deleteFailed', { status: res.status }));
       }
-      toast.success('Template deleted');
-      setTemplates((prev) => prev.filter((t) => t.id !== target.id));
+      toast.success(t('settings.templates.deleted'));
+      setTemplates((prev) => prev.filter((tp) => tp.id !== target.id));
       setTemplateToDelete(null);
     } catch (err) {
       console.error('Delete error:', err);
-      toast.error(err instanceof Error ? err.message : 'Failed to delete template');
+      toast.error(err instanceof Error ? err.message : t('settings.templates.deleteError'));
     } finally {
       setDeletingId(null);
     }
@@ -449,29 +485,28 @@ export function TemplateManager() {
     <div className="space-y-4 mt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold text-white">Message Templates</h2>
+          <h2 className="text-lg font-semibold text-white">{t('settings.templates.title')}</h2>
           <p className="text-sm text-slate-400">
-            Create message templates and submit them to Meta for approval. Use
-            &quot;Sync from Meta&quot; to pull templates approved elsewhere.
+            {t('settings.templates.subtitle')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             onClick={handleSyncFromMeta}
             disabled={syncing}
             className="border-slate-700 bg-transparent text-slate-300 hover:bg-slate-800"
-            title="Pull approved templates from your Meta WhatsApp Business Account"
+            title={t('settings.templates.syncTitle')}
           >
             <RefreshCw className={`size-4 ${syncing ? 'animate-spin' : ''}`} />
-            {syncing ? 'Syncing…' : 'Sync from Meta'}
+            {syncing ? t('settings.templates.syncing') : t('settings.templates.sync')}
           </Button>
           <Button
             onClick={openCreate}
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             <Plus className="size-4" />
-            New Template
+            {t('settings.templates.new')}
           </Button>
         </div>
       </div>
@@ -479,9 +514,9 @@ export function TemplateManager() {
       {templates.length === 0 ? (
         <Card className="bg-slate-900 border-slate-700 ring-0 ring-transparent">
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-            <p className="text-slate-400 text-sm">No templates yet.</p>
+            <p className="text-slate-400 text-sm">{t('settings.templates.empty')}</p>
             <p className="text-slate-500 text-xs mt-1">
-              Create your first message template to get started.
+              {t('settings.templates.emptyHint')}
             </p>
           </CardContent>
         </Card>
@@ -495,17 +530,17 @@ export function TemplateManager() {
                 key={template.id}
                 className="bg-slate-900 border-slate-700 ring-0 ring-transparent"
               >
-                <CardContent className="flex items-start justify-between pt-4">
+                <CardContent className="flex flex-col items-start justify-between gap-2 pt-4 sm:flex-row sm:gap-0">
                   <div className="space-y-2 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-medium text-white">{template.name}</h3>
+                      <h3 className="break-all font-medium text-white">{template.name}</h3>
                       <Badge
                         className={`text-xs border ${categoryColors[template.category] || ''}`}
                       >
-                        {template.category}
+                        {CATEGORY_LABEL[template.category] ? t(CATEGORY_LABEL[template.category]) : template.category}
                       </Badge>
                       <Badge className={`text-xs border ${status.classes}`}>
-                        {status.label}
+                        {t(`settings.templates.status.${statusKey}` as DictKey)}
                       </Badge>
                       {template.language && (
                         <span className="text-xs text-slate-500 uppercase">
@@ -521,7 +556,7 @@ export function TemplateManager() {
                                 ? 'text-yellow-400'
                                 : 'text-red-400'
                           }`}
-                          title="Meta quality score"
+                          title={t('settings.templates.qualityScore')}
                         >
                           {template.quality_score}
                         </span>
@@ -544,18 +579,18 @@ export function TemplateManager() {
                       </div>
                     )}
                   </div>
-                  <div className="flex items-center gap-1 shrink-0 ml-2">
+                  <div className="flex items-center gap-1 shrink-0 sm:ml-2">
                     {statusKey === 'APPROVED' && (
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => openEdit(template)}
-                        title="Editing triggers Meta re-review — status flips to PENDING."
-                        aria-label="Edit template"
+                        title={t('settings.templates.editTitle')}
+                        aria-label={t('settings.templates.editAria')}
                         className="text-slate-300 hover:text-primary hover:bg-primary/10 h-8 px-2"
                       >
                         <Pencil className="size-3.5" />
-                        Edit
+                        {t('settings.edit')}
                       </Button>
                     )}
                     {(statusKey === 'REJECTED' || statusKey === 'PAUSED') && (
@@ -563,12 +598,12 @@ export function TemplateManager() {
                         variant="ghost"
                         size="sm"
                         onClick={() => openEdit(template)}
-                        title="Edit the template and resubmit to Meta for review."
-                        aria-label="Edit and resubmit template"
+                        title={t('settings.templates.resubmitTitle')}
+                        aria-label={t('settings.templates.resubmitAria')}
                         className="text-slate-300 hover:text-primary hover:bg-primary/10 h-8 px-2"
                       >
                         <RotateCcw className="size-3.5" />
-                        Resubmit
+                        {t('settings.templates.resubmit')}
                       </Button>
                     )}
                     <Button
@@ -578,13 +613,13 @@ export function TemplateManager() {
                       disabled={deletingId === template.id}
                       aria-label={
                         template.meta_template_id
-                          ? 'Delete template from Meta and locally'
-                          : 'Delete template locally'
+                          ? t('settings.templates.deleteMetaAria')
+                          : t('settings.templates.deleteLocalAria')
                       }
                       title={
                         template.meta_template_id
-                          ? 'Delete from Meta and locally'
-                          : 'Delete locally'
+                          ? t('settings.templates.deleteMetaTitle')
+                          : t('settings.templates.deleteLocalTitle')
                       }
                       className="text-slate-400 hover:text-red-400 hover:bg-red-950/30 h-8 w-8"
                     >
@@ -612,15 +647,15 @@ export function TemplateManager() {
           }
         }}
       >
-        <DialogContent className="bg-slate-900 border-slate-700 sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="bg-slate-900 border-slate-700 sm:max-w-2xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-white">
-              {editingId ? 'Edit Message Template' : 'New Message Template'}
+              {editingId ? t('settings.templates.editDialogTitle') : t('settings.templates.newDialogTitle')}
             </DialogTitle>
             <DialogDescription className="text-slate-400">
               {editingId
-                ? 'Save your changes to re-submit to Meta. Status will flip back to PENDING during review.'
-                : 'Build a template and submit it to Meta for approval. Once approved, you can use it in broadcasts and the inbox.'}
+                ? t('settings.templates.editDialogBody')
+                : t('settings.templates.newDialogBody')}
             </DialogDescription>
           </DialogHeader>
 
@@ -628,19 +663,17 @@ export function TemplateManager() {
             <div className="flex items-start gap-2 rounded border border-amber-700/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-300">
               <AlertCircle className="size-4 mt-0.5 shrink-0" />
               <p>
-                AUTHENTICATION templates have a fixed body + OTP button shape
-                that needs a different builder. Create them in Meta WhatsApp
-                Manager for now and use <strong>Sync from Meta</strong> to
-                bring them in.
+                {t('settings.templates.authBanner1')} <strong>{t('settings.templates.sync')}</strong>{' '}
+                {t('settings.templates.authBanner2')}
               </p>
             </div>
           )}
 
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label className="text-slate-300">Template Name</Label>
+              <Label className="text-slate-300">{t('settings.templates.name')}</Label>
               <Input
-                placeholder="e.g. order_confirmation"
+                placeholder={t('settings.templates.namePlaceholder')}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 disabled={editingId !== null}
@@ -648,14 +681,14 @@ export function TemplateManager() {
               />
               <p className="text-[11px] text-slate-500">
                 {editingId
-                  ? 'Name is fixed once a template exists on Meta — create a new template to change it.'
-                  : 'Lowercase letters, digits, and underscores only.'}
+                  ? t('settings.templates.nameFixed')
+                  : t('settings.templates.nameRule')}
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label className="text-slate-300">Category</Label>
+                <Label className="text-slate-300">{t('settings.templates.categoryLabel')}</Label>
                 <Select
                   value={form.category}
                   onValueChange={(val) =>
@@ -666,7 +699,9 @@ export function TemplateManager() {
                   }
                 >
                   <SelectTrigger className="w-full bg-slate-800 border-slate-700 text-white">
-                    <SelectValue />
+                    <SelectValue>
+                      {(v: string) => (v && CATEGORY_LABEL[v] ? t(CATEGORY_LABEL[v]) : v)}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent className="bg-slate-800 border-slate-700">
                     {CATEGORIES.map((cat) => (
@@ -675,7 +710,7 @@ export function TemplateManager() {
                         value={cat}
                         className="text-white focus:bg-slate-700 focus:text-white"
                       >
-                        {cat}
+                        {t(CATEGORY_LABEL[cat])}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -683,10 +718,10 @@ export function TemplateManager() {
               </div>
 
               <div className="space-y-2">
-                <Label className="text-slate-300">Language</Label>
+                <Label className="text-slate-300">{t('settings.templates.language')}</Label>
                 <Input
                   list="template-language-codes"
-                  placeholder="en_US"
+                  placeholder={IS_VELAR ? 'pt_BR' : 'en_US'}
                   value={form.language}
                   onChange={(e) =>
                     setForm({ ...form, language: e.target.value })
@@ -701,11 +736,12 @@ export function TemplateManager() {
                 </datalist>
                 <p className="text-[11px] text-slate-500">
                   {editingId
-                    ? 'Language is fixed once a template exists on Meta.'
+                    ? t('settings.templates.languageFixed')
                     : (
                         <>
-                          Must match the exact code on Meta — <code>en_US</code>{' '}
-                          and <code>en</code> are distinct.
+                          {t('settings.templates.languageRule1')} <code>en_US</code>{' '}
+                          {t('settings.templates.languageRule2')} <code>en</code>{' '}
+                          {t('settings.templates.languageRule3')}
                         </>
                       )}
                 </p>
@@ -713,7 +749,7 @@ export function TemplateManager() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-slate-300">Header</Label>
+              <Label className="text-slate-300">{t('settings.templates.headerLabel')}</Label>
               <Select
                 value={form.header_format}
                 onValueChange={(val) =>
@@ -730,7 +766,9 @@ export function TemplateManager() {
                 }
               >
                 <SelectTrigger className="w-full bg-slate-800 border-slate-700 text-white">
-                  <SelectValue />
+                  <SelectValue>
+                    {(v: HeaderFormat) => (v ? t(HEADER_LABEL[v]) : null)}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent className="bg-slate-800 border-slate-700">
                   {HEADER_FORMATS.map((type) => (
@@ -739,9 +777,7 @@ export function TemplateManager() {
                       value={type}
                       className="text-white focus:bg-slate-700 focus:text-white"
                     >
-                      {type === 'none'
-                        ? 'None'
-                        : type.charAt(0).toUpperCase() + type.slice(1)}
+                      {t(HEADER_LABEL[type])}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -751,8 +787,8 @@ export function TemplateManager() {
                 <div className="space-y-2 mt-2">
                   <Input
                     id="template-header-text"
-                    aria-label="Header text"
-                    placeholder="Header text (max 60 chars, optional {{1}})"
+                    aria-label={t('settings.templates.headerText')}
+                    placeholder={t('settings.templates.headerTextPlaceholder')}
                     value={form.header_content}
                     onChange={(e) =>
                       setForm({ ...form, header_content: e.target.value })
@@ -763,8 +799,8 @@ export function TemplateManager() {
                   {headerVarCount > 0 && (
                     <Input
                       id="template-header-sample"
-                      aria-label="Sample value for header variable"
-                      placeholder="Sample value for {{1}} (required for Meta review)"
+                      aria-label={t('settings.templates.headerSampleAria')}
+                      placeholder={t('settings.templates.headerSamplePlaceholder')}
                       value={form.header_sample}
                       onChange={(e) =>
                         setForm({ ...form, header_sample: e.target.value })
@@ -778,7 +814,7 @@ export function TemplateManager() {
               {headerNeedsMedia && (
                 <div className="space-y-2 mt-2">
                   <Input
-                    placeholder={`https://… (public link to a sample ${form.header_format})`}
+                    placeholder={t('settings.templates.mediaPlaceholder', { type: t(HEADER_LABEL[form.header_format]).toLowerCase() })}
                     value={form.header_media_url}
                     onChange={(e) =>
                       setForm({ ...form, header_media_url: e.target.value })
@@ -786,24 +822,23 @@ export function TemplateManager() {
                     className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
                   />
                   <p className="text-[11px] text-slate-500 leading-relaxed">
-                    Must be publicly accessible HTTPS. Meta fetches it once
-                    during review, so the file needs to stay live for ~24 hrs.
+                    {t('settings.templates.mediaHint')}
                     {form.header_format === 'image' &&
-                      ' Recommended: JPEG or PNG, ≥800×418 px, ≤5 MB.'}
+                      ' ' + t('settings.templates.mediaImage')}
                     {form.header_format === 'video' &&
-                      ' Recommended: MP4 / 3GPP, ≤16 MB, ≤60 seconds.'}
+                      ' ' + t('settings.templates.mediaVideo')}
                     {form.header_format === 'document' &&
-                      ' Recommended: PDF, ≤100 MB.'}
-                    {' '}Direct file upload is coming in a follow-up.
+                      ' ' + t('settings.templates.mediaDocument')}
+                    {' '}{t('settings.templates.mediaUploadSoon')}
                   </p>
                 </div>
               )}
             </div>
 
             <div className="space-y-2">
-              <Label className="text-slate-300">Body Text</Label>
+              <Label className="text-slate-300">{t('settings.templates.body')}</Label>
               <Textarea
-                placeholder="Hello {{1}}, your order {{2}} is confirmed."
+                placeholder={t('settings.templates.bodyPlaceholder')}
                 value={form.body_text}
                 onChange={(e) =>
                   setForm({ ...form, body_text: e.target.value })
@@ -813,14 +848,13 @@ export function TemplateManager() {
                 className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 resize-none"
               />
               <p className="text-[11px] text-slate-500">
-                Use {`{{1}}`}, {`{{2}}`} for variables (must be contiguous
-                starting at {`{{1}}`}).
+                {t('settings.templates.bodyHint')}
               </p>
 
               {bodyVarCount > 0 && (
                 <div className="space-y-1.5 pt-1">
                   <Label className="text-[11px] text-slate-400">
-                    Sample values (Meta uses these to review your template)
+                    {t('settings.templates.samples')}
                   </Label>
                   {form.body_samples.map((val, i) => {
                     const inputId = `template-body-sample-${i}`;
@@ -828,8 +862,8 @@ export function TemplateManager() {
                       <Input
                         key={i}
                         id={inputId}
-                        aria-label={`Sample value for body variable {{${i + 1}}}`}
-                        placeholder={`Sample for {{${i + 1}}}`}
+                        aria-label={t('settings.templates.bodySampleAria', { n: i + 1 })}
+                        placeholder={t('settings.templates.bodySamplePlaceholder', { n: i + 1 })}
                         value={val}
                         onChange={(e) => {
                           const next = [...form.body_samples];
@@ -845,9 +879,9 @@ export function TemplateManager() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-slate-300">Footer (optional)</Label>
+              <Label className="text-slate-300">{t('settings.templates.footer')}</Label>
               <Input
-                placeholder="Optional footer text (max 60 chars)"
+                placeholder={t('settings.templates.footerPlaceholder')}
                 value={form.footer_text}
                 onChange={(e) =>
                   setForm({ ...form, footer_text: e.target.value })
@@ -859,7 +893,7 @@ export function TemplateManager() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label className="text-slate-300">Buttons (optional)</Label>
+                <Label className="text-slate-300">{t('settings.templates.buttons')}</Label>
                 <Button
                   type="button"
                   variant="outline"
@@ -869,13 +903,12 @@ export function TemplateManager() {
                   className="border-slate-700 bg-transparent text-slate-300 hover:bg-slate-800 h-7 text-xs"
                 >
                   <Plus className="size-3" />
-                  Add Button
+                  {t('settings.templates.addButton')}
                 </Button>
               </div>
               {form.buttons.length === 0 ? (
                 <p className="text-[11px] text-slate-500">
-                  Up to {TEMPLATE_LIMITS.maxButtonsTotal} buttons. QUICK_REPLY
-                  buttons must come before URL / phone / copy-code buttons.
+                  {t('settings.templates.buttonsHint', { n: TEMPLATE_LIMITS.maxButtonsTotal })}
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -884,7 +917,7 @@ export function TemplateManager() {
                       key={i}
                       className="space-y-2 rounded border border-slate-700 bg-slate-800/50 p-2"
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                         <Select
                           value={btn.type}
                           onValueChange={(val) => {
@@ -895,15 +928,17 @@ export function TemplateManager() {
                             changeButtonType(i, val as TemplateButton['type']);
                           }}
                         >
-                          <SelectTrigger className="w-40 bg-slate-800 border-slate-700 text-white h-8 text-xs">
-                            <SelectValue />
+                          <SelectTrigger className="w-full bg-slate-800 border-slate-700 text-white h-8 text-xs sm:w-40">
+                            <SelectValue>
+                              {(v: TemplateButton['type']) => (v ? t(BUTTON_TYPE_LABEL[v]) : null)}
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent className="bg-slate-800 border-slate-700">
                             <SelectItem
                               value="QUICK_REPLY"
                               className="text-white focus:bg-slate-700 focus:text-white"
                             >
-                              Quick Reply
+                              {t('settings.templates.btn.QUICK_REPLY')}
                             </SelectItem>
                             <SelectItem
                               value="URL"
@@ -915,30 +950,31 @@ export function TemplateManager() {
                               value="PHONE_NUMBER"
                               className="text-white focus:bg-slate-700 focus:text-white"
                             >
-                              Phone
+                              {t('settings.templates.btn.PHONE_NUMBER')}
                             </SelectItem>
                             <SelectItem
                               value="COPY_CODE"
                               className="text-white focus:bg-slate-700 focus:text-white"
                             >
-                              Copy Code
+                              {t('settings.templates.btn.COPY_CODE')}
                             </SelectItem>
                           </SelectContent>
                         </Select>
                         <Input
-                          placeholder="Button label"
+                          placeholder={t('settings.templates.buttonLabel')}
                           value={btn.text}
                           maxLength={TEMPLATE_LIMITS.buttonTextMaxLength}
                           onChange={(e) =>
                             updateButton(i, { text: e.target.value })
                           }
-                          className="flex-1 bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 h-8 text-xs"
+                          className="min-w-0 flex-1 bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 h-8 text-xs"
                         />
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
                           onClick={() => removeButton(i)}
+                          aria-label={t('settings.templates.removeButton')}
                           className="text-slate-400 hover:text-red-400 hover:bg-red-950/30 size-7"
                         >
                           <X className="size-3.5" />
@@ -947,7 +983,7 @@ export function TemplateManager() {
                       {btn.type === 'URL' && (
                         <div className="space-y-1 pl-1">
                           <Input
-                            placeholder="https://example.com/path or with {{1}} suffix"
+                            placeholder={t('settings.templates.urlPlaceholder')}
                             value={btn.url}
                             onChange={(e) =>
                               updateButton(i, { url: e.target.value })
@@ -956,7 +992,7 @@ export function TemplateManager() {
                           />
                           {extractVariableIndices(btn.url).length > 0 && (
                             <Input
-                              placeholder="Example value for {{1}} (required when URL has a variable)"
+                              placeholder={t('settings.templates.urlExamplePlaceholder')}
                               value={btn.example ?? ''}
                               onChange={(e) =>
                                 updateButton(i, { example: e.target.value })
@@ -968,7 +1004,7 @@ export function TemplateManager() {
                       )}
                       {btn.type === 'PHONE_NUMBER' && (
                         <Input
-                          placeholder="+15551234567"
+                          placeholder={t('settings.templates.phonePlaceholder')}
                           value={btn.phone_number}
                           onChange={(e) =>
                             updateButton(i, { phone_number: e.target.value })
@@ -978,7 +1014,7 @@ export function TemplateManager() {
                       )}
                       {btn.type === 'COPY_CODE' && (
                         <Input
-                          placeholder="Example code (e.g. SUMMER20)"
+                          placeholder={t('settings.templates.codePlaceholder')}
                           value={btn.example}
                           onChange={(e) =>
                             updateButton(i, { example: e.target.value })
@@ -999,7 +1035,7 @@ export function TemplateManager() {
               onClick={() => setDialogOpen(false)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancel
+              {t('settings.cancel')}
             </Button>
             <Button
               onClick={handleSubmit}
@@ -1009,12 +1045,12 @@ export function TemplateManager() {
               {submitting ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  {editingId ? 'Saving…' : 'Submitting…'}
+                  {editingId ? t('settings.saving') : t('settings.templates.submitting')}
                 </>
               ) : editingId ? (
-                'Save & Resubmit'
+                t('settings.templates.saveResubmit')
               ) : (
-                'Submit for Approval'
+                t('settings.templates.submitForApproval')
               )}
             </Button>
           </DialogFooter>
@@ -1030,13 +1066,13 @@ export function TemplateManager() {
           if (!open) setTemplateToDelete(null);
         }}
       >
-        <DialogContent className="bg-slate-900 border-slate-700 sm:max-w-sm">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto bg-slate-900 border-slate-700 sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-white">Delete template?</DialogTitle>
+            <DialogTitle className="text-white">{t('settings.templates.deleteDialogTitle')}</DialogTitle>
             <DialogDescription className="text-slate-400">
               {templateToDelete?.meta_template_id
-                ? `"${templateToDelete?.name}" will be deleted from Meta and from wacrm. Active broadcasts using this template will start failing on their next send. This can't be undone.`
-                : `"${templateToDelete?.name}" will be deleted from wacrm. It was never submitted to Meta, so no remote cleanup is needed.`}
+                ? t('settings.templates.deleteMetaBody', { name: templateToDelete?.name ?? '' })
+                : t('settings.templates.deleteLocalBody', { name: templateToDelete?.name ?? '' })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="bg-slate-900 border-slate-700">
@@ -1046,7 +1082,7 @@ export function TemplateManager() {
               disabled={deletingId !== null}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancel
+              {t('settings.cancel')}
             </Button>
             <Button
               onClick={confirmDelete}
@@ -1056,10 +1092,10 @@ export function TemplateManager() {
               {deletingId !== null ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Deleting…
+                  {t('settings.deleting')}
                 </>
               ) : (
-                'Delete'
+                t('settings.delete')
               )}
             </Button>
           </DialogFooter>

@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { useTranslations } from '@/hooks/use-translations';
 
 interface CustomFieldsManagerProps {
   open: boolean;
@@ -31,15 +32,14 @@ export function CustomFieldsManager({
   open,
   onOpenChange,
 }: CustomFieldsManagerProps) {
+  const { t } = useTranslations();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="border-slate-700 bg-slate-900 text-slate-200 sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto border-slate-700 bg-slate-900 text-slate-200 sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-white">Custom fields</DialogTitle>
+          <DialogTitle className="text-white">{t('contacts.fields.title')}</DialogTitle>
           <DialogDescription className="text-slate-400">
-            Define extra contact fields (e.g. ZIP code, lead source). They
-            appear on every contact and in the “Update Contact Field” automation
-            action.
+            {t('contacts.fields.description')}
           </DialogDescription>
         </DialogHeader>
         <CustomFieldsPanel />
@@ -57,6 +57,7 @@ export function CustomFieldsManager({
 export function CustomFieldsPanel() {
   const supabase = createClient();
   const { user, accountId } = useAuth();
+  const { t } = useTranslations();
 
   const [fields, setFields] = useState<CustomField[]>([]);
   const [loading, setLoading] = useState(true);
@@ -97,11 +98,11 @@ export function CustomFieldsPanel() {
     const name = newName.trim();
     if (!name) return;
     if (!accountId || !user) {
-      toast.error('Your profile is not linked to an account.');
+      toast.error(t('contacts.fields.toastNoAccount'));
       return;
     }
     if (isDuplicate(name)) {
-      toast.error(`A field named "${name}" already exists.`);
+      toast.error(t('contacts.fields.toastExists', { name }));
       return;
     }
 
@@ -115,10 +116,10 @@ export function CustomFieldsPanel() {
     setCreating(false);
 
     if (error) {
-      toast.error('Could not create field. You may not have permission.');
+      toast.error(t('contacts.fields.toastCreateFailed'));
       return;
     }
-    toast.success(`Created "${name}".`);
+    toast.success(t('contacts.fields.toastCreated', { name }));
     setNewName('');
     await fetchFields();
   }
@@ -132,7 +133,7 @@ export function CustomFieldsPanel() {
     const name = nextName.trim();
     if (!name || name === field.field_name) return true;
     if (isDuplicate(name, field.id)) {
-      toast.error(`A field named "${name}" already exists.`);
+      toast.error(t('contacts.fields.toastExists', { name }));
       return false;
     }
     setBusyId(field.id);
@@ -142,7 +143,7 @@ export function CustomFieldsPanel() {
       .eq('id', field.id);
     setBusyId(null);
     if (error) {
-      toast.error('Could not rename field.');
+      toast.error(t('contacts.fields.toastRenameFailed'));
       return false;
     }
     await fetchFields();
@@ -152,7 +153,7 @@ export function CustomFieldsPanel() {
   async function handleDelete(field: CustomField) {
     if (
       !window.confirm(
-        `Delete "${field.field_name}"? This also removes its stored value on every contact. This cannot be undone.`
+        t('contacts.fields.confirmDelete', { name: field.field_name })
       )
     ) {
       return;
@@ -164,10 +165,10 @@ export function CustomFieldsPanel() {
       .eq('id', field.id);
     setBusyId(null);
     if (error) {
-      toast.error('Could not delete field.');
+      toast.error(t('contacts.fields.toastDeleteFailed'));
       return;
     }
-    toast.success(`Deleted "${field.field_name}".`);
+    toast.success(t('contacts.fields.toastDeleted', { name: field.field_name }));
     await fetchFields();
   }
 
@@ -184,8 +185,8 @@ export function CustomFieldsPanel() {
               void handleCreate();
             }
           }}
-          placeholder="New field name…"
-          className="bg-slate-800 text-white"
+          placeholder={t('contacts.fields.newPlaceholder')}
+          className="min-w-0 bg-slate-800 text-white"
         />
         <Button
           onClick={handleCreate}
@@ -197,7 +198,7 @@ export function CustomFieldsPanel() {
           ) : (
             <Plus className="size-4" />
           )}
-          Add
+          {t('contacts.fields.add')}
         </Button>
       </div>
 
@@ -206,11 +207,11 @@ export function CustomFieldsPanel() {
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
             <Loader2 className="size-4 animate-spin" />
-            Loading…
+            {t('contacts.fields.loading')}
           </div>
         ) : fields.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-500">
-            No custom fields yet.
+            {t('contacts.fields.empty')}
           </p>
         ) : (
           <ul className="divide-y divide-slate-800">
@@ -244,6 +245,7 @@ function FieldRow({
   onDelete: (field: CustomField) => void;
 }) {
   const [name, setName] = useState(field.field_name);
+  const { t } = useTranslations();
 
   async function commit() {
     if (name.trim() === field.field_name) {
@@ -264,7 +266,7 @@ function FieldRow({
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
         }}
-        aria-label={`Rename ${field.field_name}`}
+        aria-label={t('contacts.fields.rename', { name: field.field_name })}
         className="focus:border-primary h-8 border-transparent bg-transparent text-white hover:border-slate-700"
       />
       <Button
@@ -272,7 +274,8 @@ function FieldRow({
         size="icon-sm"
         disabled={busy}
         onClick={() => onDelete(field)}
-        title="Delete field"
+        title={t('contacts.fields.deleteField')}
+        aria-label={t('contacts.fields.deleteField')}
         className="shrink-0 text-slate-400 hover:text-red-400"
       >
         {busy ? (

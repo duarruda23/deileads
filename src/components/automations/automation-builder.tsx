@@ -56,6 +56,12 @@ import type {
 } from "@/types"
 import { createClient } from "@/lib/supabase/client"
 import { cn } from "@/lib/utils"
+import { useTranslations } from "@/hooks/use-translations"
+import { stepTypeLabel } from "@/lib/automations/trigger-meta"
+import { formatNumber, parseDecimal } from "@/lib/format"
+import type { DictKey } from "@/lib/i18n/dictionaries"
+
+type TFn = (key: DictKey, vars?: Record<string, string | number>) => string
 
 // ------------------------------------------------------------
 // Types (builder-local — mirror the flattened rows we POST)
@@ -84,24 +90,25 @@ export interface BuilderInitial {
 // ------------------------------------------------------------
 
 interface StepMeta {
-  label: string
+  /** Rótulo exibido (traduzido na hora da leitura). */
+  readonly label: string
   icon: typeof Zap
   /** Left-border accent color per spec. */
   border: string
 }
 
 const STEP_META: Record<AutomationStepType, StepMeta> = {
-  send_message: { label: "Send Message", icon: MessageSquare, border: "border-l-primary" },
-  send_template: { label: "Send Template", icon: FileText, border: "border-l-primary" },
-  add_tag: { label: "Add Tag", icon: Tag, border: "border-l-primary" },
-  remove_tag: { label: "Remove Tag", icon: TagIcon, border: "border-l-primary" },
-  assign_conversation: { label: "Assign Conversation", icon: UserCheck, border: "border-l-primary" },
-  update_contact_field: { label: "Update Contact Field", icon: PencilLine, border: "border-l-primary" },
-  create_deal: { label: "Create Deal", icon: Briefcase, border: "border-l-primary" },
-  wait: { label: "Wait", icon: Hourglass, border: "border-l-slate-500" },
-  condition: { label: "Condition (If/Else)", icon: GitBranch, border: "border-l-amber-500" },
-  send_webhook: { label: "Send Webhook", icon: Webhook, border: "border-l-primary" },
-  close_conversation: { label: "Close Conversation", icon: CircleSlash, border: "border-l-primary" },
+  send_message: { get label() { return stepTypeLabel("send_message") }, icon: MessageSquare, border: "border-l-primary" },
+  send_template: { get label() { return stepTypeLabel("send_template") }, icon: FileText, border: "border-l-primary" },
+  add_tag: { get label() { return stepTypeLabel("add_tag") }, icon: Tag, border: "border-l-primary" },
+  remove_tag: { get label() { return stepTypeLabel("remove_tag") }, icon: TagIcon, border: "border-l-primary" },
+  assign_conversation: { get label() { return stepTypeLabel("assign_conversation") }, icon: UserCheck, border: "border-l-primary" },
+  update_contact_field: { get label() { return stepTypeLabel("update_contact_field") }, icon: PencilLine, border: "border-l-primary" },
+  create_deal: { get label() { return stepTypeLabel("create_deal") }, icon: Briefcase, border: "border-l-primary" },
+  wait: { get label() { return stepTypeLabel("wait") }, icon: Hourglass, border: "border-l-slate-500" },
+  condition: { get label() { return stepTypeLabel("condition") }, icon: GitBranch, border: "border-l-amber-500" },
+  send_webhook: { get label() { return stepTypeLabel("send_webhook") }, icon: Webhook, border: "border-l-primary" },
+  close_conversation: { get label() { return stepTypeLabel("close_conversation") }, icon: CircleSlash, border: "border-l-primary" },
 }
 
 const ADDABLE_STEPS: AutomationStepType[] = [
@@ -118,23 +125,15 @@ const ADDABLE_STEPS: AutomationStepType[] = [
   "close_conversation",
 ]
 
-const TRIGGER_OPTIONS: { value: AutomationTriggerType; label: string; hint: string }[] = [
-  { value: "new_message_received", label: "New Message Received", hint: "Any incoming message" },
-  {
-    value: "first_inbound_message",
-    label: "First Message from Contact",
-    hint: "First time this contact ever messages you (works for manually-added contacts too)",
-  },
-  { value: "keyword_match", label: "Keyword Match", hint: "Message contains specific keyword(s)" },
-  { value: "new_contact_created", label: "New Contact Created", hint: "When a contact is auto-created from an incoming message" },
-  { value: "conversation_assigned", label: "Conversation Assigned", hint: "When assigned to an agent" },
-  { value: "tag_added", label: "Tag Added", hint: "When a tag is added to a contact" },
-  { value: "time_based", label: "Time-Based", hint: "On a recurring schedule" },
-  {
-    value: "deal_stage_changed",
-    label: "Deal Stage Changed",
-    hint: "When a deal is created in, moved into, or either, a pipeline stage",
-  },
+const TRIGGER_OPTIONS: AutomationTriggerType[] = [
+  "new_message_received",
+  "first_inbound_message",
+  "keyword_match",
+  "new_contact_created",
+  "conversation_assigned",
+  "tag_added",
+  "time_based",
+  "deal_stage_changed",
 ]
 
 function cid(): string {
@@ -280,11 +279,12 @@ function PipelineSelect({
   value: string
   onChange: (v: string) => void
 }) {
+  const { t } = useTranslations()
   const { pipelines } = useResources()
   if (pipelines.length === 0) {
     return (
       <Input
-        placeholder="Pipeline id"
+        placeholder={t("automations.pipelineId")}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="bg-slate-800 text-white"
@@ -293,7 +293,7 @@ function PipelineSelect({
   }
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className={SELECT_CLASS}>
-      <option value="">Select a pipeline…</option>
+      <option value="">{t("automations.selectPipeline")}</option>
       {pipelines.map((p) => (
         <option key={p.id} value={p.id}>
           {p.name}
@@ -315,12 +315,13 @@ function StageSelect({
   value: string
   onChange: (v: string) => void
 }) {
+  const { t } = useTranslations()
   const { stages } = useResources()
   const scoped = stages.filter((s) => s.pipeline_id === pipelineId)
   if (!pipelineId || scoped.length === 0) {
     return (
       <Input
-        placeholder="Stage id"
+        placeholder={t("automations.stageId")}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="bg-slate-800 text-white"
@@ -329,7 +330,7 @@ function StageSelect({
   }
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className={SELECT_CLASS}>
-      <option value="">Select a stage…</option>
+      <option value="">{t("automations.selectStage")}</option>
       {scoped.map((s) => (
         <option key={s.id} value={s.id}>
           {s.name}
@@ -351,11 +352,12 @@ function TagSelect({
   value: string
   onChange: (v: string) => void
 }) {
+  const { t: tr } = useTranslations()
   const { tags } = useResources()
   if (tags.length === 0) {
     return (
       <Input
-        placeholder="Tag id"
+        placeholder={tr("automations.tagId")}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="bg-slate-800 text-white"
@@ -375,7 +377,7 @@ function TagSelect({
         onChange={(e) => onChange(e.target.value)}
         className={SELECT_CLASS}
       >
-        <option value="">Select a tag…</option>
+        <option value="">{tr("automations.selectTag")}</option>
         {tags.map((t) => (
           <option key={t.id} value={t.id}>
             {t.name}
@@ -384,7 +386,7 @@ function TagSelect({
         {/* Preserve a saved tag that's since been deleted so editing an
             existing automation doesn't silently drop it. */}
         {value && !selected && (
-          <option value={value}>{value} (unknown tag)</option>
+          <option value={value}>{tr("automations.unknownTag", { value })}</option>
         )}
       </select>
     </div>
@@ -402,6 +404,7 @@ function ContactFieldSelect({
   value: string
   onChange: (v: string) => void
 }) {
+  const { t } = useTranslations()
   const { customFields } = useResources()
   const customValue = value.startsWith("custom:") ? value : ""
   const knownCustom =
@@ -412,11 +415,11 @@ function ContactFieldSelect({
       onChange={(e) => onChange(e.target.value)}
       className={SELECT_CLASS}
     >
-      <option value="name">Name</option>
-      <option value="email">Email</option>
-      <option value="company">Company</option>
+      <option value="name">{t("automations.field.name")}</option>
+      <option value="email">{t("automations.field.email")}</option>
+      <option value="company">{t("automations.field.company")}</option>
       {customFields.length > 0 && (
-        <optgroup label="Custom fields">
+        <optgroup label={t("automations.customFields")}>
           {customFields.map((f) => (
             <option key={f.id} value={`custom:${f.id}`}>
               {f.field_name}
@@ -425,7 +428,9 @@ function ContactFieldSelect({
         </optgroup>
       )}
       {customValue && !knownCustom && (
-        <option value={customValue}>{customValue} (unknown field)</option>
+        <option value={customValue}>
+          {t("automations.unknownField", { value: customValue })}
+        </option>
       )}
     </select>
   )
@@ -440,11 +445,12 @@ function AgentSelect({
   value: string
   onChange: (v: string) => void
 }) {
+  const { t } = useTranslations()
   const { members } = useResources()
   if (members.length === 0) {
     return (
       <Input
-        placeholder="Agent id"
+        placeholder={t("automations.agentId")}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="bg-slate-800 text-white"
@@ -458,14 +464,14 @@ function AgentSelect({
       onChange={(e) => onChange(e.target.value)}
       className={SELECT_CLASS}
     >
-      <option value="">Select an agent…</option>
+      <option value="">{t("automations.selectAgent")}</option>
       {members.map((m) => (
         <option key={m.user_id} value={m.user_id}>
           {m.full_name || m.email || m.user_id}
         </option>
       ))}
       {value && !selected && (
-        <option value={value}>{value} (unknown agent)</option>
+        <option value={value}>{t("automations.unknownAgent", { value })}</option>
       )}
     </select>
   )
@@ -502,12 +508,13 @@ function SendTemplateFields({
     variables?: Record<string, string>
   }) => void
 }) {
+  const { t: tr } = useTranslations()
   const { templates } = useResources()
 
   if (templates.length === 0) {
     return (
       <>
-        <FieldBlock label="Template name">
+        <FieldBlock label={tr("automations.templateName")}>
           <Input
             value={templateName}
             onChange={(e) =>
@@ -516,7 +523,7 @@ function SendTemplateFields({
             className="bg-slate-800 text-white"
           />
         </FieldBlock>
-        <FieldBlock label="Language">
+        <FieldBlock label={tr("automations.language")}>
           <Input
             value={language}
             onChange={(e) =>
@@ -540,7 +547,7 @@ function SendTemplateFields({
 
   return (
     <>
-      <FieldBlock label="Template">
+      <FieldBlock label={tr("automations.template")}>
         <select
           value={current}
           onChange={(e) => {
@@ -549,7 +556,7 @@ function SendTemplateFields({
           }}
           className={SELECT_CLASS}
         >
-          <option value="">Select a template…</option>
+          <option value="">{tr("automations.selectTemplate")}</option>
           {templates.map((t) => {
             const lang = t.language ?? "en_US"
             return (
@@ -560,13 +567,16 @@ function SendTemplateFields({
           })}
           {current && !selected && (
             <option value={current}>
-              {templateName} ({language || "unknown"}) — not in approved list
+              {tr("automations.notApproved", {
+                name: templateName,
+                lang: language || tr("automations.unknownLang"),
+              })}
             </option>
           )}
         </select>
       </FieldBlock>
       {varCount > 0 && (
-        <FieldBlock label="Variables">
+        <FieldBlock label={tr("automations.variables")}>
           <div className="space-y-2">
             {Array.from({ length: varCount }, (_, i) => String(i + 1)).map((idx) => (
               <div key={idx} className="flex items-center gap-2">
@@ -587,8 +597,12 @@ function SendTemplateFields({
             ))}
           </div>
           <p className="mt-1 text-[11px] text-slate-500">
-            Supports {"{{ contact.name }}"}, {"{{ contact.email }}"},{" "}
-            {"{{ contact.company }}"}, {"{{ vars.* }}"}, or plain text.
+            {tr("automations.variablesHint", {
+              a: "{{ contact.name }}",
+              b: "{{ contact.email }}",
+              c: "{{ contact.company }}",
+              d: "{{ vars.* }}",
+            })}
           </p>
         </FieldBlock>
       )}
@@ -602,6 +616,7 @@ function SendTemplateFields({
 
 export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
   const router = useRouter()
+  const { t } = useTranslations()
   const isEditing = !!initial.id
   const [state, setState] = useState<BuilderInitial>(initial)
   const [saving, setSaving] = useState(false)
@@ -640,7 +655,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
     setSaving(true)
     try {
       const payload = {
-        name: state.name || "Untitled automation",
+        name: state.name || t("automations.untitled"),
         description: state.description || null,
         trigger_type: state.trigger_type,
         trigger_config: state.trigger_config,
@@ -669,14 +684,16 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
           body?.issues?.[0]
         if (firstIssue?.message) {
           toast.error(firstIssue.message, {
-            description: firstIssue.path ? `at ${firstIssue.path}` : undefined,
+            description: firstIssue.path
+              ? t("automations.issueAt", { path: firstIssue.path })
+              : undefined,
           })
         } else {
-          toast.error(body?.error ?? "Save failed")
+          toast.error(body?.error ?? t("automations.saveFailed"))
         }
         return
       }
-      toast.success(isEditing ? "Automation saved" : "Automation created")
+      toast.success(isEditing ? t("automations.saved") : t("automations.created"))
       if (!isEditing && body?.automation?.id) {
         router.replace(`/automations/${body.automation.id}/edit`)
       }
@@ -695,22 +712,22 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
           type="button"
           onClick={() => router.push("/automations")}
           className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
-          aria-label="Back to automations"
+          aria-label={t("automations.backToList")}
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
         <input
           value={state.name}
           onChange={(e) => patchTop("name", e.target.value)}
-          placeholder="Untitled automation"
+          placeholder={t("automations.untitled")}
           className="min-w-0 flex-1 rounded-md bg-transparent px-2 py-1 text-sm font-semibold text-white placeholder:text-slate-500 focus:bg-slate-800 focus:outline-none sm:text-base"
         />
         <div className="flex items-center gap-2 text-xs text-slate-400">
-          <span className="hidden sm:inline">Active</span>
+          <span className="hidden sm:inline">{t("automations.active")}</span>
           <Switch
             checked={state.is_active}
             onCheckedChange={(v) => patchTop("is_active", !!v)}
-            aria-label="Active"
+            aria-label={t("automations.active")}
           />
         </div>
         <Button
@@ -719,7 +736,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
           className="bg-primary text-primary-foreground hover:bg-primary/90"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {isEditing ? "Save" : "Save Draft"}
+          {isEditing ? t("automations.save") : t("automations.saveDraft")}
         </Button>
       </header>
 
@@ -769,6 +786,7 @@ function TriggerCard({
   onConfigChange: (c: Record<string, unknown>) => void
   automationId?: string
 }) {
+  const { t } = useTranslations()
   const [open, setOpen] = useState(false)
   return (
     // Card width: full on mobile, fixed 320px on sm+. The canvas wrapper
@@ -784,9 +802,9 @@ function TriggerCard({
             <Zap className="h-4 w-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] uppercase tracking-wide text-blue-300">Trigger</div>
+            <div className="text-[11px] uppercase tracking-wide text-blue-300">{t("automations.triggerLabel")}</div>
             <div className="truncate text-sm font-medium text-white">
-              {TRIGGER_OPTIONS.find((o) => o.value === type)?.label ?? type}
+              {TRIGGER_OPTIONS.includes(type) ? t(`automations.triggerOpt.${type}`) : type}
             </div>
           </div>
           <ChevronDown
@@ -797,7 +815,7 @@ function TriggerCard({
           <div className="space-y-3 border-t border-slate-800 px-4 py-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-400">
-                Trigger type
+                {t("automations.triggerType")}
               </label>
               <select
                 value={type}
@@ -805,13 +823,13 @@ function TriggerCard({
                 className="w-full rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-sm text-white focus:border-primary focus:outline-none"
               >
                 {TRIGGER_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
+                  <option key={o} value={o}>
+                    {t(`automations.triggerOpt.${o}`)}
                   </option>
                 ))}
               </select>
               <p className="mt-1 text-[11px] text-slate-500">
-                {TRIGGER_OPTIONS.find((o) => o.value === type)?.hint}
+                {TRIGGER_OPTIONS.includes(type) ? t(`automations.triggerHint.${type}`) : null}
               </p>
             </div>
             {type === "keyword_match" && (
@@ -823,7 +841,7 @@ function TriggerCard({
             {type === "tag_added" && (
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-400">
-                  Tag
+                  {t("automations.tag")}
                 </label>
                 <TagSelect
                   value={(config.tag_id as string) ?? ""}
@@ -833,7 +851,7 @@ function TriggerCard({
             )}
             {type === "time_based" && (
               <Input
-                placeholder="Cron expression or HH:mm"
+                placeholder={t("automations.schedulePlaceholder")}
                 value={(config.schedule as string) ?? ""}
                 onChange={(e) =>
                   onConfigChange({ ...config, schedule: e.target.value })
@@ -864,6 +882,7 @@ function DealStageTriggerConfigEditor({
   onChange: (c: Record<string, unknown>) => void
   automationId?: string
 }) {
+  const { t } = useTranslations()
   const [backfilling, setBackfilling] = useState(false)
   const pipelineId = config?.pipeline_id ?? ""
   const stageId = config?.stage_id ?? ""
@@ -878,10 +897,12 @@ function DealStageTriggerConfigEditor({
       })
       const body = await res.json().catch(() => null)
       if (!res.ok) {
-        toast.error(body?.error ?? "Failed to apply to existing deals")
+        toast.error(body?.error ?? t("automations.backfillFailed"))
         return
       }
-      toast.success(`Ran automation for ${body.processed} existing deal(s)`)
+      toast.success(
+        t("automations.backfillDone", { n: formatNumber(Number(body.processed ?? 0)) }),
+      )
     } finally {
       setBackfilling(false)
     }
@@ -890,14 +911,14 @@ function DealStageTriggerConfigEditor({
   return (
     <>
       <div>
-        <label className="mb-1 block text-xs font-medium text-slate-400">Pipeline</label>
+        <label className="mb-1 block text-xs font-medium text-slate-400">{t("automations.pipeline")}</label>
         <PipelineSelect
           value={pipelineId}
           onChange={(v) => onChange({ ...config, pipeline_id: v, stage_id: "" })}
         />
       </div>
       <div>
-        <label className="mb-1 block text-xs font-medium text-slate-400">Stage</label>
+        <label className="mb-1 block text-xs font-medium text-slate-400">{t("automations.stage")}</label>
         <StageSelect
           pipelineId={pipelineId}
           value={stageId}
@@ -905,15 +926,15 @@ function DealStageTriggerConfigEditor({
         />
       </div>
       <div>
-        <label className="mb-1 block text-xs font-medium text-slate-400">When</label>
+        <label className="mb-1 block text-xs font-medium text-slate-400">{t("automations.when")}</label>
         <select
           value={mode}
           onChange={(e) => onChange({ ...config, mode: e.target.value })}
           className={SELECT_CLASS}
         >
-          <option value="created">Deal is created in this stage</option>
-          <option value="moved">Deal is moved into this stage</option>
-          <option value="both">Deal is created or moved into this stage</option>
+          <option value="created">{t("automations.dealMode.created")}</option>
+          <option value="moved">{t("automations.dealMode.moved")}</option>
+          <option value="both">{t("automations.dealMode.both")}</option>
         </select>
       </div>
       <div className="border-t border-slate-800 pt-3">
@@ -926,12 +947,12 @@ function DealStageTriggerConfigEditor({
           className="w-full"
         >
           {backfilling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-          Apply to deals already in this stage
+          <span className="truncate">{t("automations.backfill")}</span>
         </Button>
         <p className="mt-1 text-[11px] text-slate-500">
           {automationId
-            ? "Runs this automation once, right now, for every deal already sitting in that stage."
-            : "Save this automation first to enable this."}
+            ? t("automations.backfillHint")
+            : t("automations.backfillSaveFirst")}
         </p>
       </div>
     </>
@@ -945,6 +966,7 @@ function KeywordMatchConfig({
   config: KeywordMatchTriggerConfig
   onChange: (c: Record<string, unknown>) => void
 }) {
+  const { t } = useTranslations()
   const keywords = config?.keywords ?? []
   // Keep a local draft string so the comma and trailing space aren't
   // stripped on every keystroke (which made multi-word, comma-separated
@@ -967,7 +989,7 @@ function KeywordMatchConfig({
     <div className="space-y-2">
       <div>
         <label className="mb-1 block text-xs font-medium text-slate-400">
-          Keywords (comma-separated)
+          {t("automations.keywords")}
         </label>
         <Input
           value={draft}
@@ -979,21 +1001,21 @@ function KeywordMatchConfig({
               commit()
             }
           }}
-          placeholder="e.g. pricing, demo request, talk to sales"
+          placeholder={t("automations.keywordsPlaceholder")}
           className="bg-slate-800 text-white"
         />
       </div>
       <div>
         <label className="mb-1 block text-xs font-medium text-slate-400">
-          Match type
+          {t("automations.matchType")}
         </label>
         <select
           value={config?.match_type ?? "contains"}
           onChange={(e) => onChange({ ...config, match_type: e.target.value as "exact" | "contains" })}
           className="w-full rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-sm text-white focus:outline-none"
         >
-          <option value="contains">Contains</option>
-          <option value="exact">Exact</option>
+          <option value="contains">{t("automations.match.contains")}</option>
+          <option value="exact">{t("automations.match.exact")}</option>
         </select>
       </div>
     </div>
@@ -1073,6 +1095,7 @@ function StepRenderer({
       ? { kind: "root", index }
       : { kind: "branch", parentCid: parentScope.parentCid, branch: parentScope.branch, index },
   ]
+  const { t } = useTranslations()
   const meta = STEP_META[step.step_type]
   const Icon = meta.icon
   const expanded = props.expandedId === step.cid
@@ -1107,10 +1130,14 @@ function StepRenderer({
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-[11px] uppercase tracking-wide text-slate-400">
-                {isCondition ? "Condition" : step.step_type === "wait" ? "Wait" : "Action"}
+                {isCondition
+                  ? t("automations.kind.condition")
+                  : step.step_type === "wait"
+                    ? t("automations.kind.wait")
+                    : t("automations.kind.action")}
               </div>
               <div className="truncate text-sm font-medium text-white">{meta.label}</div>
-              <div className="truncate text-[11px] text-slate-500">{previewFor(step)}</div>
+              <div className="truncate text-[11px] text-slate-500">{previewFor(step, t)}</div>
             </div>
             <ChevronDown
               className={cn("h-4 w-4 text-slate-400 transition-transform", expanded && "rotate-180")}
@@ -1128,7 +1155,7 @@ function StepRenderer({
                     variant="ghost"
                     size="icon"
                     disabled={index === 0}
-                    aria-label="Move up"
+                    aria-label={t("automations.moveUp")}
                     onClick={() => props.moveStepAt(path, -1)}
                   >
                     <ArrowUp className="h-4 w-4" />
@@ -1137,7 +1164,7 @@ function StepRenderer({
                     variant="ghost"
                     size="icon"
                     disabled={index === total - 1}
-                    aria-label="Move down"
+                    aria-label={t("automations.moveDown")}
                     onClick={() => props.moveStepAt(path, 1)}
                   >
                     <ArrowDown className="h-4 w-4" />
@@ -1149,7 +1176,7 @@ function StepRenderer({
                   onClick={() => props.deleteStepAt(path)}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Delete
+                  {t("automations.delete")}
                 </Button>
               </div>
             </div>
@@ -1176,6 +1203,7 @@ function ConditionBranches({
   step: BuilderStep
   parentPath: StepPath
 } & Omit<StepListProps, "steps" | "parentPath">) {
+  const { t } = useTranslations()
   const yes = step.branches?.yes ?? []
   const no = step.branches?.no ?? []
   // Build the child scope by appending a branch marker. The scope the
@@ -1194,10 +1222,10 @@ function ConditionBranches({
     // cram each branch to ~170px which is too narrow for the nested
     // cards. Two-column grid returns on sm+.
     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <BranchColumn label="Yes" color="text-primary">
+      <BranchColumn label={t("automations.yes")} color="text-primary">
         <StepList {...props} steps={yes} parentPath={yesPath} />
       </BranchColumn>
-      <BranchColumn label="No" color="text-rose-400">
+      <BranchColumn label={t("automations.no")} color="text-rose-400">
         <StepList {...props} steps={no} parentPath={noPath} />
       </BranchColumn>
     </div>
@@ -1222,13 +1250,14 @@ function BranchColumn({
 }
 
 function AddButton({ onPick }: { onPick: (t: AutomationStepType) => void }) {
+  const { t: tr } = useTranslations()
   return (
     <div className="relative flex flex-col items-center">
       <div className="h-4 w-[2px] bg-slate-700" aria-hidden />
       <DropdownMenu>
         <DropdownMenuTrigger
           className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed border-slate-700 bg-slate-950 text-slate-400 transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary data-[popup-open]:border-primary data-[popup-open]:bg-primary/20 data-[popup-open]:text-primary"
-          aria-label="Add step"
+          aria-label={tr("automations.addStep")}
         >
           <Plus className="h-4 w-4" />
         </DropdownMenuTrigger>
@@ -1263,6 +1292,7 @@ function StepEditor({
   step: BuilderStep
   onChange: (s: BuilderStep) => void
 }) {
+  const { t } = useTranslations()
   const cfg = step.step_config
   const set = (patch: Record<string, unknown>) =>
     onChange({ ...step, step_config: { ...cfg, ...patch } })
@@ -1270,11 +1300,11 @@ function StepEditor({
   switch (step.step_type) {
     case "send_message":
       return (
-        <FieldBlock label="Message text">
+        <FieldBlock label={t("automations.messageText")}>
           <Textarea
             value={(cfg.text as string) ?? ""}
             onChange={(e) => set({ text: e.target.value })}
-            placeholder="Hi! Thanks for reaching out…"
+            placeholder={t("automations.messagePlaceholder")}
             className="min-h-24 bg-slate-800 text-white"
           />
         </FieldBlock>
@@ -1291,7 +1321,7 @@ function StepEditor({
     case "add_tag":
     case "remove_tag":
       return (
-        <FieldBlock label="Tag">
+        <FieldBlock label={t("automations.tag")}>
           <TagSelect
             value={(cfg.tag_id as string) ?? ""}
             onChange={(v) => set({ tag_id: v })}
@@ -1301,18 +1331,18 @@ function StepEditor({
     case "assign_conversation":
       return (
         <>
-          <FieldBlock label="Mode">
+          <FieldBlock label={t("automations.mode")}>
             <select
               value={(cfg.mode as string) ?? "round_robin"}
               onChange={(e) => set({ mode: e.target.value })}
               className="w-full rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-sm text-white"
             >
-              <option value="round_robin">Send to lead pool (unassign)</option>
-              <option value="specific">Specific agent</option>
+              <option value="round_robin">{t("automations.assign.pool")}</option>
+              <option value="specific">{t("automations.assign.specific")}</option>
             </select>
           </FieldBlock>
           {cfg.mode === "specific" && (
-            <FieldBlock label="Agent">
+            <FieldBlock label={t("automations.agent")}>
               <AgentSelect
                 value={(cfg.agent_id as string) ?? ""}
                 onChange={(v) => set({ agent_id: v })}
@@ -1321,8 +1351,7 @@ function StepEditor({
           )}
           {cfg.mode === "round_robin" && (
             <p className="text-xs text-slate-500">
-              Clears the lead&apos;s owner so any teammate can claim it from
-              the contacts pool.
+              {t("automations.assign.poolHint")}
             </p>
           )}
         </>
@@ -1330,17 +1359,17 @@ function StepEditor({
     case "update_contact_field":
       return (
         <>
-          <FieldBlock label="Field">
+          <FieldBlock label={t("automations.field")}>
             <ContactFieldSelect
               value={(cfg.field as string) ?? "name"}
               onChange={(v) => set({ field: v })}
             />
           </FieldBlock>
-          <FieldBlock label="Value">
+          <FieldBlock label={t("automations.value")}>
             <Input
               value={(cfg.value as string) ?? ""}
               onChange={(e) => set({ value: e.target.value })}
-              placeholder="Text or {{ vars.x }} / {{ message.text }}"
+              placeholder={t("automations.valuePlaceholder")}
               className="bg-slate-800 text-white"
             />
           </FieldBlock>
@@ -1349,33 +1378,31 @@ function StepEditor({
     case "create_deal":
       return (
         <>
-          <FieldBlock label="Pipeline id">
+          <FieldBlock label={t("automations.pipelineId")}>
             <Input
               value={(cfg.pipeline_id as string) ?? ""}
               onChange={(e) => set({ pipeline_id: e.target.value })}
               className="bg-slate-800 text-white"
             />
           </FieldBlock>
-          <FieldBlock label="Stage id">
+          <FieldBlock label={t("automations.stageId")}>
             <Input
               value={(cfg.stage_id as string) ?? ""}
               onChange={(e) => set({ stage_id: e.target.value })}
               className="bg-slate-800 text-white"
             />
           </FieldBlock>
-          <FieldBlock label="Title">
+          <FieldBlock label={t("automations.dealTitle")}>
             <Input
               value={(cfg.title as string) ?? ""}
               onChange={(e) => set({ title: e.target.value })}
               className="bg-slate-800 text-white"
             />
           </FieldBlock>
-          <FieldBlock label="Value">
-            <Input
-              type="number"
-              value={(cfg.value as number) ?? 0}
-              onChange={(e) => set({ value: Number(e.target.value) })}
-              className="bg-slate-800 text-white"
+          <FieldBlock label={t("automations.value")}>
+            <DecimalInput
+              value={typeof cfg.value === "number" ? cfg.value : 0}
+              onChange={(v) => set({ value: v })}
             />
           </FieldBlock>
         </>
@@ -1383,7 +1410,7 @@ function StepEditor({
     case "wait":
       return (
         <div className="grid grid-cols-2 gap-2">
-          <FieldBlock label="Amount">
+          <FieldBlock label={t("automations.amount")}>
             <Input
               type="number"
               min={1}
@@ -1392,15 +1419,15 @@ function StepEditor({
               className="bg-slate-800 text-white"
             />
           </FieldBlock>
-          <FieldBlock label="Unit">
+          <FieldBlock label={t("automations.unit")}>
             <select
               value={(cfg.unit as string) ?? "hours"}
               onChange={(e) => set({ unit: e.target.value })}
               className="w-full rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-sm text-white"
             >
-              <option value="minutes">Minutes</option>
-              <option value="hours">Hours</option>
-              <option value="days">Days</option>
+              <option value="minutes">{t("automations.unit.minutes")}</option>
+              <option value="hours">{t("automations.unit.hours")}</option>
+              <option value="days">{t("automations.unit.days")}</option>
             </select>
           </FieldBlock>
         </div>
@@ -1408,19 +1435,19 @@ function StepEditor({
     case "condition":
       return (
         <>
-          <FieldBlock label="Subject">
+          <FieldBlock label={t("automations.subject")}>
             <select
               value={(cfg.subject as string) ?? "tag_presence"}
               onChange={(e) => set({ subject: e.target.value })}
               className="w-full rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-sm text-white"
             >
-              <option value="tag_presence">Tag presence</option>
-              <option value="contact_field">Contact field</option>
-              <option value="message_content">Message content</option>
-              <option value="time_of_day">Time of day</option>
+              <option value="tag_presence">{t("automations.subject.tag_presence")}</option>
+              <option value="contact_field">{t("automations.subject.contact_field")}</option>
+              <option value="message_content">{t("automations.subject.message_content")}</option>
+              <option value="time_of_day">{t("automations.subject.time_of_day")}</option>
             </select>
           </FieldBlock>
-          <FieldBlock label="Operand">
+          <FieldBlock label={t("automations.operand")}>
             {cfg.subject === "tag_presence" ? (
               <TagSelect
                 value={(cfg.operand as string) ?? ""}
@@ -1432,7 +1459,7 @@ function StepEditor({
                   cfg.subject === "time_of_day"
                     ? "HH:mm-HH:mm"
                     : cfg.subject === "contact_field"
-                    ? "name / email / company"
+                    ? t("automations.contactFieldPlaceholder")
                     : ""
                 }
                 value={(cfg.operand as string) ?? ""}
@@ -1442,7 +1469,7 @@ function StepEditor({
             )}
           </FieldBlock>
           {(cfg.subject === "contact_field" || cfg.subject === "message_content") && (
-            <FieldBlock label="Value">
+            <FieldBlock label={t("automations.value")}>
               <Input
                 value={(cfg.value as string) ?? ""}
                 onChange={(e) => set({ value: e.target.value })}
@@ -1455,14 +1482,14 @@ function StepEditor({
     case "send_webhook":
       return (
         <>
-          <FieldBlock label="URL">
+          <FieldBlock label={t("automations.url")}>
             <Input
               value={(cfg.url as string) ?? ""}
               onChange={(e) => set({ url: e.target.value })}
               className="bg-slate-800 text-white"
             />
           </FieldBlock>
-          <FieldBlock label="Body template (JSON)">
+          <FieldBlock label={t("automations.bodyTemplate")}>
             <Textarea
               value={(cfg.body_template as string) ?? ""}
               onChange={(e) => set({ body_template: e.target.value })}
@@ -1474,12 +1501,35 @@ function StepEditor({
     case "close_conversation":
       return (
         <p className="text-xs text-slate-400">
-          Sets the conversation status to &quot;closed&quot;. No configuration needed.
+          {t("automations.closeHint")}
         </p>
       )
     default:
       return null
   }
+}
+
+/** Campo de valor em dinheiro: aceita vírgula ("1.490,50") e grava número. */
+function DecimalInput({
+  value,
+  onChange,
+}: {
+  value: number
+  onChange: (v: number) => void
+}) {
+  const [draft, setDraft] = useState(() => (value ? formatNumber(value) : ""))
+  return (
+    <Input
+      type="text"
+      inputMode="decimal"
+      value={draft}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        onChange(parseDecimal(e.target.value) ?? 0)
+      }}
+      className="bg-slate-800 text-white"
+    />
+  )
 }
 
 function FieldBlock({
@@ -1497,18 +1547,33 @@ function FieldBlock({
   )
 }
 
-function previewFor(step: BuilderStep): string {
+function previewFor(step: BuilderStep, t: TFn): string {
   switch (step.step_type) {
     case "send_message":
-      return (step.step_config.text as string) || "no text yet"
+      return (step.step_config.text as string) || t("automations.preview.noText")
     case "send_template":
-      return (step.step_config.template_name as string) || "pick a template"
-    case "wait":
-      return `${step.step_config.amount ?? "?"} ${step.step_config.unit ?? ""}`
-    case "condition":
-      return `when ${step.step_config.subject ?? "?"}`
+      return (step.step_config.template_name as string) || t("automations.preview.pickTemplate")
+    case "wait": {
+      const unit = step.step_config.unit
+      const unitLabel =
+        unit === "minutes" || unit === "hours" || unit === "days"
+          ? t(`automations.unit.${unit}`).toLowerCase()
+          : String(unit ?? "")
+      return `${step.step_config.amount ?? "?"} ${unitLabel}`
+    }
+    case "condition": {
+      const subject = step.step_config.subject
+      const subjectLabel =
+        subject === "tag_presence" ||
+        subject === "contact_field" ||
+        subject === "message_content" ||
+        subject === "time_of_day"
+          ? t(`automations.subject.${subject}`).toLowerCase()
+          : String(subject ?? "?")
+      return t("automations.preview.when", { subject: subjectLabel })
+    }
     case "send_webhook":
-      return (step.step_config.url as string) || "no url"
+      return (step.step_config.url as string) || t("automations.preview.noUrl")
     default:
       return ""
   }

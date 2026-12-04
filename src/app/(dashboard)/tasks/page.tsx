@@ -14,20 +14,24 @@ import { dueBucket, formatDue, type DueBucket } from "@/lib/tasks/status";
 import { TASK_TYPES, getTaskType } from "@/lib/tasks/task-types";
 import { CheckSquare, Plus, Trash2, AlertCircle, Check } from "lucide-react";
 import { toast } from "sonner";
+import { useTranslations } from "@/hooks/use-translations";
+import type { DictKey } from "@/lib/i18n/dictionaries";
+import { formatDateTime, formatPhone } from "@/lib/format";
 
 type Scope = "mine" | "all";
 
 // Order and copy of the day-planning groups. Completed tasks (when
 // shown) get their own trailing group.
-const GROUPS: { key: DueBucket; label: string; tone: string }[] = [
-  { key: "overdue", label: "Atrasadas", tone: "text-red-400" },
-  { key: "today", label: "Hoje", tone: "text-amber-400" },
-  { key: "upcoming", label: "Próximas", tone: "text-slate-300" },
-  { key: "none", label: "Sem data", tone: "text-slate-400" },
+const GROUPS: { key: DueBucket; label: DictKey; tone: string }[] = [
+  { key: "overdue", label: "tasks.group.overdue", tone: "text-red-400" },
+  { key: "today", label: "tasks.group.today", tone: "text-amber-400" },
+  { key: "upcoming", label: "tasks.group.upcoming", tone: "text-slate-300" },
+  { key: "none", label: "tasks.group.none", tone: "text-slate-400" },
 ];
 
 export default function TasksPage() {
-  useDocumentTitle("Tarefas");
+  const { t } = useTranslations();
+  useDocumentTitle(t("tasks.title"));
   const supabase = createClient();
   const { profile } = useAuth();
   const profileId = profile?.id;
@@ -82,7 +86,7 @@ export default function TasksPage() {
       .select("id");
     setTogglingId(null);
     if (error || !data?.length) {
-      toast.error("Não foi possível atualizar a tarefa");
+      toast.error(t("tasks.updateFailed"));
       return;
     }
     notifyTasksChanged();
@@ -96,10 +100,10 @@ export default function TasksPage() {
       .eq("id", taskId)
       .select("id");
     if (error || !data?.length) {
-      toast.error("Não foi possível apagar a tarefa");
+      toast.error(t("tasks.deleteFailed"));
       return;
     }
-    toast.success("Tarefa apagada");
+    toast.success(t("tasks.deleted"));
     notifyTasksChanged();
     fetchTasks();
   }
@@ -107,7 +111,7 @@ export default function TasksPage() {
   const grouped = useMemo(() => {
     const now = new Date();
     const visible = typeFilter
-      ? tasks.filter((t) => (t.task_type ?? "follow_up") === typeFilter)
+      ? tasks.filter((task) => (task.task_type ?? "follow_up") === typeFilter)
       : tasks;
     const open: Record<DueBucket, Task[]> = {
       overdue: [],
@@ -116,9 +120,9 @@ export default function TasksPage() {
       none: [],
     };
     const done: Task[] = [];
-    for (const t of visible) {
-      if (t.completed_at) done.push(t);
-      else open[dueBucket(t, now)].push(t);
+    for (const task of visible) {
+      if (task.completed_at) done.push(task);
+      else open[dueBucket(task, now)].push(task);
     }
     return { open, done, total: visible.length };
   }, [tasks, typeFilter]);
@@ -134,7 +138,7 @@ export default function TasksPage() {
         <button
           onClick={() => toggleComplete(task)}
           disabled={togglingId === task.id}
-          title={task.completed_at ? "Reabrir" : "Concluir"}
+          title={task.completed_at ? t("tasks.reopen") : t("tasks.complete")}
           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
             task.completed_at
               ? "border-primary bg-primary text-primary-foreground"
@@ -162,18 +166,32 @@ export default function TasksPage() {
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             {task.contact && (
               <Link href="/contacts" className="hover:text-primary">
-                {task.contact.name || task.contact.phone}
+                {task.contact.name || formatPhone(task.contact.phone)}
               </Link>
             )}
             {scope === "all" && task.assignee?.full_name && (
               <span>· {task.assignee.full_name}</span>
+            )}
+            {task.due_at && !task.completed_at && (
+              <span
+                className={`sm:hidden ${
+                  bucket === "overdue"
+                    ? "text-red-400"
+                    : bucket === "today"
+                      ? "text-amber-400"
+                      : "text-slate-400"
+                }`}
+              >
+                · {formatDue(task.due_at)}
+              </span>
             )}
           </div>
         </div>
 
         {task.due_at && !task.completed_at && (
           <span
-            className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs ${
+            title={formatDateTime(task.due_at)}
+            className={`hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs sm:flex ${
               bucket === "overdue"
                 ? "bg-red-500/10 text-red-400"
                 : bucket === "today"
@@ -188,7 +206,8 @@ export default function TasksPage() {
 
         <button
           onClick={() => handleDelete(task.id)}
-          title="Apagar"
+          title={t("tasks.delete")}
+          aria-label={t("tasks.delete")}
           className="shrink-0 text-slate-500 hover:text-red-400"
         >
           <Trash2 className="h-4 w-4" />
@@ -201,14 +220,14 @@ export default function TasksPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 p-1">
             <button
               onClick={() => setScope("mine")}
               className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
                 scope === "mine" ? "bg-primary text-primary-foreground" : "text-slate-400 hover:text-white"
               }`}
             >
-              Minhas
+              {t("tasks.scope.mine")}
             </button>
             <button
               onClick={() => setScope("all")}
@@ -216,7 +235,7 @@ export default function TasksPage() {
                 scope === "all" ? "bg-primary text-primary-foreground" : "text-slate-400 hover:text-white"
               }`}
             >
-              Todas
+              {t("tasks.scope.all")}
             </button>
             <button
               onClick={() => setShowCompleted((v) => !v)}
@@ -224,7 +243,7 @@ export default function TasksPage() {
                 showCompleted ? "bg-slate-700 text-white" : "text-slate-400 hover:text-white"
               }`}
             >
-              {showCompleted ? "Esconder concluídas" : "Mostrar concluídas"}
+              {showCompleted ? t("tasks.hideCompleted") : t("tasks.showCompleted")}
             </button>
           </div>
 
@@ -233,18 +252,18 @@ export default function TasksPage() {
             onChange={(e) => setTypeFilter(e.target.value)}
             className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200"
           >
-            <option value="">Tipo: todos</option>
-            {TASK_TYPES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
+            <option value="">{t("tasks.typeAll")}</option>
+            {TASK_TYPES.map((tt) => (
+              <option key={tt.value} value={tt.value}>
+                {tt.label}
               </option>
             ))}
           </select>
         </div>
 
-        <GatedButton canAct={canCreate} gateReason="create tasks" onClick={() => setFormOpen(true)}>
+        <GatedButton canAct={canCreate} gateReason={t("tasks.gateReason")} onClick={() => setFormOpen(true)}>
           <Plus className="mr-1 h-4 w-4" />
-          Nova tarefa
+          {t("tasks.new")}
         </GatedButton>
       </div>
 
@@ -257,10 +276,8 @@ export default function TasksPage() {
       ) : grouped.total === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-slate-700 py-16 text-slate-500">
           <CheckSquare className="h-8 w-8" />
-          <p className="text-sm">Nenhuma tarefa por aqui.</p>
-          <p className="text-xs">
-            Agende tarefas pelo card do funil, pelo contato ou em &quot;Nova tarefa&quot;.
-          </p>
+          <p className="text-sm">{t("tasks.empty")}</p>
+          <p className="px-4 text-center text-xs">{t("tasks.emptyHint")}</p>
         </div>
       ) : (
         <div className="space-y-6">
@@ -268,7 +285,7 @@ export default function TasksPage() {
             grouped.open[g.key].length === 0 ? null : (
               <section key={g.key} className="space-y-2">
                 <h2 className={`text-xs font-semibold tracking-wider uppercase ${g.tone}`}>
-                  {g.label} · {grouped.open[g.key].length}
+                  {t(g.label)} · {grouped.open[g.key].length}
                 </h2>
                 {grouped.open[g.key].map(renderTask)}
               </section>
@@ -277,7 +294,7 @@ export default function TasksPage() {
           {grouped.done.length > 0 && (
             <section className="space-y-2">
               <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-                Concluídas · {grouped.done.length}
+                {t("tasks.group.done")} · {grouped.done.length}
               </h2>
               {grouped.done.map(renderTask)}
             </section>

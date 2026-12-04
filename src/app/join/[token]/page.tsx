@@ -60,6 +60,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { createClient } from '@/lib/supabase/client';
+import { tStatic as t } from '@/lib/i18n/t';
+import type { DictKey } from '@/lib/i18n/dictionaries';
+import { formatDate } from '@/lib/format';
 
 // `kind` distinguishes which invitation table this token belongs
 // to. Absent/'account' = the original account_invitations flow
@@ -80,29 +83,17 @@ interface PeekFail {
 }
 type PeekResult = PeekOk | PeekFail;
 
-const ROLE_LABEL: Record<'admin' | 'agent' | 'viewer', string> = {
-  admin: 'Admin',
-  agent: 'Agent',
-  viewer: 'Viewer',
+const ROLE_LABEL: Record<'admin' | 'agent' | 'viewer', DictKey> = {
+  admin: 'auth.join.role.admin',
+  agent: 'auth.join.role.agent',
+  viewer: 'auth.join.role.viewer',
 };
 
-const FAIL_COPY: Record<PeekFail['reason'], { title: string; body: string }> = {
-  not_found: {
-    title: 'Invite not found',
-    body: 'This link doesn’t match a valid invitation. Double-check the URL or ask the person who invited you to send a new one.',
-  },
-  used: {
-    title: 'Invite already used',
-    body: 'This invitation has already been accepted. If that wasn’t you, ask the account admin to send a fresh link.',
-  },
-  expired: {
-    title: 'Invite expired',
-    body: 'This invitation has expired. Ask the account admin to send a new one — they take a few seconds to generate.',
-  },
-  server_error: {
-    title: 'Something went wrong',
-    body: 'We couldn’t verify this invitation right now. Try refreshing the page in a moment.',
-  },
+const FAIL_COPY: Record<PeekFail['reason'], { title: DictKey; body: DictKey }> = {
+  not_found: { title: 'auth.join.notFoundTitle', body: 'auth.join.notFoundBody' },
+  used: { title: 'auth.join.usedTitle', body: 'auth.join.usedBody' },
+  expired: { title: 'auth.join.expiredTitle', body: 'auth.join.expiredBody' },
+  server_error: { title: 'auth.join.serverErrorTitle', body: 'auth.join.serverErrorBody' },
 };
 
 export default function JoinPage() {
@@ -220,22 +211,21 @@ export default function JoinPage() {
         // instead" is the right weight.
         if (res.status === 409 && !signupBody) {
           setConflictMessage(
-            payload.error ||
-              'You are already in another account. Sign in with a different email to join this one.',
+            payload.error || t('auth.join.conflictDefault'),
           );
         } else {
-          toast.error(payload.error || 'Failed to accept invitation');
+          toast.error(payload.error || t('auth.join.acceptFailed'));
         }
         setAccepting(false);
         return;
       }
-      toast.success('Welcome to the team');
+      toast.success(t('auth.join.welcome'));
       // Full reload (not router.push) so AuthProvider re-fetches
       // the profile with the new account_id and account_role.
       window.location.href = '/dashboard';
     } catch (err) {
       console.error('[join] redeem error:', err);
-      toast.error('Could not reach the server');
+      toast.error(t('auth.join.serverUnreachable'));
       setAccepting(false);
     }
   }, [token]);
@@ -245,11 +235,11 @@ export default function JoinPage() {
       e.preventDefault();
       setSignupError(null);
       if (signupPassword !== signupConfirmPassword) {
-        setSignupError('Passwords do not match');
+        setSignupError(t('auth.passwordsDontMatch'));
         return;
       }
       if (signupPassword.length < 6) {
-        setSignupError('Password must be at least 6 characters');
+        setSignupError(t('auth.passwordTooShort'));
         return;
       }
       void handleAccept({
@@ -271,7 +261,7 @@ export default function JoinPage() {
       window.location.reload();
     } catch (err) {
       console.error('[join] sign-out error:', err);
-      toast.error('Could not sign out. Try refreshing the page.');
+      toast.error(t('auth.join.signOutFailed'));
       setSigningOut(false);
     }
   }, []);
@@ -282,7 +272,7 @@ export default function JoinPage() {
       <Card className="w-full max-w-md border-slate-800 bg-slate-900">
         <CardContent className="flex flex-col items-center gap-3 py-12">
           <Loader2 className="size-6 animate-spin text-primary" />
-          <p className="text-sm text-slate-400">Verifying invitation…</p>
+          <p className="text-sm text-slate-400">{t('auth.join.verifying')}</p>
         </CardContent>
       </Card>
     );
@@ -297,9 +287,9 @@ export default function JoinPage() {
           <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-red-500/10">
             <MailX className="h-6 w-6 text-red-400" />
           </div>
-          <CardTitle className="text-xl text-white">{copy.title}</CardTitle>
+          <CardTitle className="text-xl text-white">{t(copy.title)}</CardTitle>
           <CardDescription className="text-slate-400">
-            {copy.body}
+            {t(copy.body)}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
@@ -316,14 +306,14 @@ export default function JoinPage() {
                 onClick={loadPeekAndAuth}
                 className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
               >
-                Try again
+                {t('auth.join.tryAgain')}
               </Button>
               <Link href="/signup">
                 <Button
                   variant="outline"
                   className="w-full border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white"
                 >
-                  Create a new account instead
+                  {t('auth.join.createInstead')}
                 </Button>
               </Link>
             </>
@@ -331,7 +321,7 @@ export default function JoinPage() {
             <>
               <Link href="/signup">
                 <Button className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
-                  Create a new account instead
+                  {t('auth.join.createInstead')}
                 </Button>
               </Link>
               <Link href="/login">
@@ -339,7 +329,7 @@ export default function JoinPage() {
                   variant="outline"
                   className="w-full border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white"
                 >
-                  Sign in
+                  {t('auth.signIn')}
                 </Button>
               </Link>
             </>
@@ -350,11 +340,7 @@ export default function JoinPage() {
   }
 
   // ----- Peek OK -----
-  const expiresLabel = new Date(peek.expires_at).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+  const expiresLabel = formatDate(peek.expires_at);
 
   const inviteHeader = (
     <CardHeader className="items-center text-center">
@@ -364,46 +350,46 @@ export default function JoinPage() {
       {peek.kind === 'new_account' ? (
         <>
           <CardTitle className="text-xl text-white">
-            You&apos;re invited to create{' '}
+            {t('auth.join.newAccountTitle')}{' '}
             <span className="text-primary">{peek.account_name}</span>
           </CardTitle>
           <CardDescription className="text-slate-400">
-            You&apos;ll be the{' '}
+            {t('auth.join.newAccountRoleBefore')}{' '}
             <span className="inline-flex items-center gap-1 text-white">
               <ShieldCheck className="size-3.5 text-primary" />
-              Admin
+              {t('auth.join.role.admin')}
             </span>{' '}
-            of this new account. Link valid until {expiresLabel}.
+            {t('auth.join.newAccountRoleAfter', { date: expiresLabel })}
           </CardDescription>
         </>
       ) : peek.kind === 'virgo_seller' ? (
         <>
           <CardTitle className="text-xl text-white">
-            You&apos;re invited to join the{' '}
-            <span className="text-primary">Virgo</span> team
+            {t('auth.join.sellerTitleBefore')}{' '}
+            <span className="text-primary">Virgo</span> {t('auth.join.sellerTitleAfter')}
           </CardTitle>
           <CardDescription className="text-slate-400">
-            You&apos;ll join Virgo&apos;s internal sales pipeline as{' '}
+            {t('auth.join.sellerRoleBefore')}{' '}
             <span className="inline-flex items-center gap-1 text-white">
               <ShieldCheck className="size-3.5 text-primary" />
-              Agent
+              {t('auth.join.role.agent')}
             </span>
-            . Link valid until {expiresLabel}.
+            {t('auth.join.validUntil', { date: expiresLabel })}
           </CardDescription>
         </>
       ) : (
         <>
           <CardTitle className="text-xl text-white">
-            You&apos;re invited to{' '}
+            {t('auth.join.accountTitle')}{' '}
             <span className="text-primary">{peek.account_name}</span>
           </CardTitle>
           <CardDescription className="text-slate-400">
-            You&apos;ll join as{' '}
+            {t('auth.join.accountRoleBefore')}{' '}
             <span className="inline-flex items-center gap-1 text-white">
               <ShieldCheck className="size-3.5 text-primary" />
-              {peek.role ? ROLE_LABEL[peek.role] : 'member'}
+              {peek.role ? t(ROLE_LABEL[peek.role]) : t('auth.join.member')}
             </span>
-            . Link valid until {expiresLabel}.
+            {t('auth.join.validUntil', { date: expiresLabel })}
           </CardDescription>
         </>
       )}
@@ -425,21 +411,21 @@ export default function JoinPage() {
               {accepting ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Accepting…
+                  {t('auth.join.accepting')}
                 </>
               ) : (
                 <>
                   <CheckCircle className="size-4" />
-                  Accept invitation
+                  {t('auth.join.accept')}
                 </>
               )}
             </Button>
             <p className="text-center text-xs text-slate-500">
-              Accepting moves your login into{' '}
+              {t('auth.join.acceptNoteBefore')}{' '}
               <span className="text-slate-400">
                 {peek.account_name ?? 'Virgo (Interno)'}
               </span>
-              . Your empty personal account from signup will be cleaned up.
+              {t('auth.join.acceptNoteAfter')}
             </p>
           </CardContent>
         </Card>
@@ -458,8 +444,7 @@ export default function JoinPage() {
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-white">
                 <AlertTriangle className="size-4 text-amber-400" />
-                Can&apos;t join {peek.account_name ?? 'Virgo (Interno)'} with
-                this account
+                {t('auth.join.conflictTitle', { name: peek.account_name ?? 'Virgo (Interno)' })}
               </DialogTitle>
               <DialogDescription className="text-slate-400">
                 {conflictMessage}
@@ -467,22 +452,20 @@ export default function JoinPage() {
             </DialogHeader>
             <div className="space-y-2 py-2 text-xs text-slate-500">
               <p>
-                To join{' '}
+                {t('auth.join.conflictBodyBefore')}{' '}
                 <span className="text-slate-300">
                   {peek.account_name ?? 'Virgo (Interno)'}
                 </span>
-                , sign out and sign up again with a different email address.
-                The invite link stays valid as long as it hasn&apos;t
-                expired.
+                {t('auth.join.conflictBodyAfter')}
               </p>
             </div>
-            <DialogFooter className="bg-slate-900 border-slate-700">
+            <DialogFooter className="flex-wrap bg-slate-900 border-slate-700">
               <Button
                 variant="outline"
                 onClick={() => setConflictMessage(null)}
                 className="border-slate-700 text-slate-300 hover:bg-slate-800"
               >
-                Stay signed in
+                {t('auth.join.staySignedIn')}
               </Button>
               <Button
                 onClick={handleSignOutAndRetry}
@@ -492,10 +475,10 @@ export default function JoinPage() {
                 {signingOut ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    Signing out…
+                    {t('auth.join.signingOut')}
                   </>
                 ) : (
-                  'Sign out & use a different email'
+                  t('auth.join.signOutRetry')
                 )}
               </Button>
             </DialogFooter>
@@ -525,7 +508,7 @@ export default function JoinPage() {
           )}
           <div className="flex flex-col gap-2">
             <Label htmlFor="fullName" className="text-slate-300">
-              Full name
+              {t('auth.fullName')}
             </Label>
             <Input
               id="fullName"
@@ -537,35 +520,35 @@ export default function JoinPage() {
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="signupEmail" className="text-slate-300">
-              Email
+              {t('auth.email')}
             </Label>
             <Input
               id="signupEmail"
               type="email"
               value={signupEmail}
               onChange={(e) => setSignupEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder={t('auth.emailPlaceholder')}
               required
               className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
             />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="signupPassword" className="text-slate-300">
-              Password
+              {t('auth.password')}
             </Label>
             <Input
               id="signupPassword"
               type="password"
               value={signupPassword}
               onChange={(e) => setSignupPassword(e.target.value)}
-              placeholder="At least 6 characters"
+              placeholder={t('auth.passwordMinPlaceholder')}
               required
               className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
             />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="signupConfirmPassword" className="text-slate-300">
-              Confirm password
+              {t('auth.confirmPassword')}
             </Label>
             <Input
               id="signupConfirmPassword"
@@ -584,10 +567,10 @@ export default function JoinPage() {
             {accepting ? (
               <>
                 <Loader2 className="size-4 animate-spin" />
-                Creating account…
+                {t('auth.join.creating')}
               </>
             ) : (
-              'Create account & join'
+              t('auth.join.createAndJoin')
             )}
           </Button>
         </form>
@@ -595,7 +578,7 @@ export default function JoinPage() {
           href={`/login?invite=${encodeURIComponent(token!)}`}
           className="mt-4 flex items-center justify-center text-sm text-slate-400 hover:text-slate-300"
         >
-          I already have an account — sign in instead
+          {t('auth.join.haveAccount')}
         </Link>
       </CardContent>
     </Card>

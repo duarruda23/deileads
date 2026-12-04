@@ -23,6 +23,8 @@ import { Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
 import { formatCurrency } from "@/lib/currency";
+import { formatNumber } from "@/lib/format";
+import { useTranslations } from "@/hooks/use-translations";
 
 /** Cards renderizados por coluna antes do "Mostrar mais". */
 const CARDS_PER_PAGE = 40;
@@ -227,6 +229,7 @@ function StageColumn({
   onAddTask?: (deal: Deal) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage.id });
+  const { t } = useTranslations();
   // Colunas como "Entrada Geral" acumulam milhares de leads. Renderizar
   // todos os cards (cada um um item arrastável) trava a tela, então
   // mostramos um pedaço e liberamos mais sob demanda. Totais e contagem
@@ -249,12 +252,12 @@ function StageColumn({
         className="-mx-4 -mt-4 h-[3px] rounded-t-xl"
         style={{ backgroundColor: stage.color }}
       />
-      <div className="flex items-center justify-between pt-3">
+      <div className="flex items-center justify-between gap-2 pt-3">
         <h3 className="truncate text-sm font-semibold text-white">
           {stage.name}
         </h3>
         <span className="shrink-0 rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300">
-          {deals.length}
+          {formatNumber(deals.length)}
         </span>
       </div>
       <p className="text-xs text-slate-400">
@@ -271,7 +274,7 @@ function StageColumn({
       >
         {deals.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-lg border-2 border-dashed border-slate-700 py-10 text-xs text-slate-500">
-            Drop a deal here
+            {t("pipelines.dropHere")}
           </div>
         ) : (
           <>
@@ -291,7 +294,7 @@ function StageColumn({
                 onClick={() => setVisibleCount((c) => c + CARDS_PER_PAGE)}
                 className="rounded-lg border border-dashed border-slate-700 py-2 text-xs text-slate-400 hover:border-slate-600 hover:bg-slate-800 hover:text-white"
               >
-                Mostrar mais ({hiddenCount} restantes)
+                {t("pipelines.showMore", { n: formatNumber(hiddenCount) })}
               </button>
             )}
           </>
@@ -302,12 +305,12 @@ function StageColumn({
         variant="ghost"
         size="sm"
         canAct={canAddDeal}
-        gateReason="create deals"
+        gateReason={t("pipelines.gateCreateDeals")}
         onClick={() => onAddDeal(stage.id)}
         className="mt-3 w-full justify-start border border-dashed border-slate-700 bg-transparent text-slate-400 hover:border-slate-600 hover:bg-slate-800 hover:text-white"
       >
         <Plus className="mr-1 h-3 w-3" />
-        Add Deal
+        {t("pipelines.addDeal")}
       </GatedButton>
     </div>
   );

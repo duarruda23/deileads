@@ -17,6 +17,8 @@ import {
 import { UsersRound } from "lucide-react";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { BRAND } from "@/lib/brand";
+import { tStatic as t } from "@/lib/i18n/t";
+import { translateAuthError } from "@/components/auth/auth-error";
 
 // `useSearchParams` opts the component out of static prerendering
 // unless it sits under a Suspense boundary. We split the form into
@@ -43,7 +45,7 @@ function LoginPageInner() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(
     linkError === "auth-link-invalid"
-      ? "Esse link expirou ou já foi usado. Peça um novo em \"Esqueci minha senha\"."
+      ? t("auth.login.linkInvalid")
       : null,
   );
   const [loading, setLoading] = useState(false);
@@ -61,7 +63,7 @@ function LoginPageInner() {
     });
 
     if (error) {
-      setError(error.message);
+      setError(translateAuthError(error.message));
       setLoading(false);
       return;
     }
@@ -96,12 +98,12 @@ function LoginPageInner() {
             )}
           </div>
           <CardTitle className="text-xl text-white">
-            {inviteToken ? "Sign in to accept" : "Welcome back"}
+            {inviteToken ? t("auth.login.titleInvite") : t("auth.login.title")}
           </CardTitle>
           <CardDescription className="text-slate-400">
             {inviteToken
-              ? "Sign in and we'll take you to the invitation."
-              : "Sign in to your account"}
+              ? t("auth.login.subtitleInvite")
+              : t("auth.login.subtitle")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -114,12 +116,12 @@ function LoginPageInner() {
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="email" className="text-slate-300">
-                Email
+                {t("auth.email")}
               </Label>
               <Input
                 id="email"
                 type="email"
-                placeholder="you@example.com"
+                placeholder={t("auth.emailPlaceholder")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -130,19 +132,19 @@ function LoginPageInner() {
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password" className="text-slate-300">
-                  Password
+                  {t("auth.password")}
                 </Label>
                 <Link
                   href="/forgot-password"
                   className="text-sm text-primary hover:text-primary/80"
                 >
-                  Esqueci minha senha
+                  {t("auth.login.forgot")}
                 </Link>
               </div>
               <Input
                 id="password"
                 type="password"
-                placeholder="Enter your password"
+                placeholder={t("auth.login.passwordPlaceholder")}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -155,12 +157,12 @@ function LoginPageInner() {
               disabled={loading}
               className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
-              {loading ? "Signing in..." : "Sign in"}
+              {loading ? t("auth.login.signingIn") : t("auth.signIn")}
             </Button>
           </form>
 
           <p className="mt-6 text-center text-sm text-slate-400">
-            Don&apos;t have an account?{" "}
+            {t("auth.login.noAccount")}{" "}
             <Link
               href={
                 inviteToken
@@ -169,7 +171,7 @@ function LoginPageInner() {
               }
               className="text-primary hover:text-primary/80"
             >
-              Create account
+              {t("auth.createAccount")}
             </Link>
           </p>
         </CardContent>

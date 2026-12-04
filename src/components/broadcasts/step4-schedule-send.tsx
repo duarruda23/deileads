@@ -15,6 +15,8 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { ArrowLeft, Send, Loader2, Users, Save } from 'lucide-react';
+import { useTranslations } from '@/hooks/use-translations';
+import { formatNumber, formatPercent } from '@/lib/format';
 
 interface AudienceConfig {
   type: string;
@@ -45,6 +47,7 @@ export function Step4ScheduleSend({
   isProcessing,
   progress,
 }: Step4Props) {
+  const { t } = useTranslations();
   const [showConfirm, setShowConfirm] = useState(false);
   const [estimatedReach, setEstimatedReach] = useState<number>(0);
   const [loadingReach, setLoadingReach] = useState(true);
@@ -83,60 +86,60 @@ export function Step4ScheduleSend({
 
   const audienceLabel =
     audience.type === 'all'
-      ? 'All Contacts'
+      ? t('broadcasts.step4.allContacts')
       : audience.type === 'tags'
-        ? `Tags (${audience.tagIds?.length ?? 0} selected)`
+        ? t('broadcasts.step4.tagsSelected', { n: audience.tagIds?.length ?? 0 })
         : audience.type === 'csv'
-          ? 'CSV Upload'
-          : 'Custom';
+          ? t('broadcasts.step4.csvUpload')
+          : t('broadcasts.step4.custom');
 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold text-white">Review & Send</h2>
+        <h2 className="text-lg font-semibold text-white">{t('broadcasts.step4.title')}</h2>
         <p className="mt-1 text-sm text-slate-400">
-          Name your broadcast, review the details, and send.
+          {t('broadcasts.step4.subtitle')}
         </p>
       </div>
 
       {/* Broadcast Name */}
       <div>
-        <label className="mb-1.5 block text-sm font-medium text-white">Broadcast Name</label>
+        <label className="mb-1.5 block text-sm font-medium text-white">{t('broadcasts.step4.name')}</label>
         <Input
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
-          placeholder="e.g. Summer Sale Announcement"
+          placeholder={t('broadcasts.step4.namePlaceholder')}
           className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
         />
       </div>
 
       {/* Summary Card */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
-        <p className="text-sm font-medium text-white">Summary</p>
+        <p className="text-sm font-medium text-white">{t('broadcasts.step4.summary')}</p>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
-            <p className="text-xs text-slate-400">Template</p>
-            <p className="text-white">{template.name}</p>
+            <p className="text-xs text-slate-400">{t('broadcasts.step4.template')}</p>
+            <p className="break-all text-white">{template.name}</p>
           </div>
           <div>
-            <p className="text-xs text-slate-400">Audience</p>
+            <p className="text-xs text-slate-400">{t('broadcasts.step4.audience')}</p>
             <p className="text-white">{audienceLabel}</p>
           </div>
           <div>
-            <p className="text-xs text-slate-400">Estimated Reach</p>
+            <p className="text-xs text-slate-400">{t('broadcasts.step4.reach')}</p>
             <div className="flex items-center gap-1.5">
               {loadingReach ? (
                 <Loader2 className="h-3 w-3 animate-spin text-primary" />
               ) : (
                 <>
                   <Users className="h-3.5 w-3.5 text-primary" />
-                  <p className="font-medium text-white">{estimatedReach.toLocaleString()}</p>
+                  <p className="font-medium text-white">{formatNumber(estimatedReach)}</p>
                 </>
               )}
             </div>
           </div>
           <div>
-            <p className="text-xs text-slate-400">Language</p>
+            <p className="text-xs text-slate-400">{t('broadcasts.step4.language')}</p>
             <p className="text-white">{template.language ?? 'en_US'}</p>
           </div>
         </div>
@@ -148,9 +151,9 @@ export function Step4ScheduleSend({
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              <p className="text-sm font-medium text-white">Sending broadcast...</p>
+              <p className="text-sm font-medium text-white">{t('broadcasts.step4.sending')}</p>
             </div>
-            <span className="text-xs font-medium text-primary">{progress}%</span>
+            <span className="text-xs font-medium text-primary">{formatPercent(progress)}</span>
           </div>
           <div className="h-1.5 w-full rounded-full bg-slate-800">
             <div
@@ -169,10 +172,10 @@ export function Step4ScheduleSend({
           className="border-slate-700 text-slate-300"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back
+          {t('broadcasts.wizard.back')}
         </Button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {onSaveDraft && (
             <Button
               variant="outline"
@@ -181,7 +184,7 @@ export function Step4ScheduleSend({
               className="border-slate-700 text-slate-300 hover:bg-slate-800 disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
-              Save as Draft
+              {t('broadcasts.step4.saveDraft')}
             </Button>
           )}
 
@@ -195,17 +198,17 @@ export function Step4ScheduleSend({
             }
           >
             <Send className="h-4 w-4" />
-            Send Broadcast
+            {t('broadcasts.step4.send')}
           </DialogTrigger>
-          <DialogContent className="border-slate-700 bg-slate-900 sm:max-w-md">
+          <DialogContent className="max-h-[90dvh] overflow-y-auto border-slate-700 bg-slate-900 sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="text-white">Confirm Broadcast</DialogTitle>
+              <DialogTitle className="text-white">{t('broadcasts.step4.confirmTitle')}</DialogTitle>
               <DialogDescription className="text-slate-400">
-                You are about to send this broadcast to{' '}
-                <span className="font-medium text-white">{estimatedReach.toLocaleString()}</span>{' '}
-                contacts using the{' '}
-                <span className="font-medium text-white">{template.name}</span> template.
-                This action cannot be undone.
+                {t('broadcasts.step4.confirmBefore')}{' '}
+                <span className="font-medium text-white">{formatNumber(estimatedReach)}</span>{' '}
+                {t('broadcasts.step4.confirmContacts')}{' '}
+                <span className="break-all font-medium text-white">{template.name}</span>
+                {t('broadcasts.step4.confirmAfter')}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -214,7 +217,7 @@ export function Step4ScheduleSend({
                 onClick={() => setShowConfirm(false)}
                 className="border-slate-700 text-slate-300"
               >
-                Cancel
+                {t('broadcasts.step4.cancel')}
               </Button>
               <Button
                 onClick={() => {
@@ -224,7 +227,7 @@ export function Step4ScheduleSend({
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 <Send className="h-4 w-4" />
-                Confirm & Send
+                {t('broadcasts.step4.confirmSend')}
               </Button>
             </DialogFooter>
           </DialogContent>

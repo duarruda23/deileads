@@ -16,6 +16,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useTranslations } from '@/hooks/use-translations';
+import { formatDateTime } from '@/lib/format';
 
 interface IntakeTokenRow {
   id: string;
@@ -31,18 +33,11 @@ interface CreatedToken {
 
 const MAX_LABEL_LEN = 80;
 
-function fmtDate(value: string | null): string {
-  if (!value) return 'Never';
-  return new Date(value).toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 export function LeadIntakeTokens() {
+  const { t } = useTranslations();
+  const fmtDate = (value: string | null): string =>
+    value ? formatDateTime(value) : t('settings.intake.never');
   const [tokens, setTokens] = useState<IntakeTokenRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [label, setLabel] = useState('');
@@ -57,18 +52,18 @@ export function LeadIntakeTokens() {
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to load intake tokens');
+        toast.error(payload.error || t('settings.intake.loadError'));
         return;
       }
       const payload = (await response.json()) as { tokens: IntakeTokenRow[] };
       setTokens(payload.tokens);
     } catch (err) {
       console.error('[LeadIntakeTokens] load error:', err);
-      toast.error('Could not reach the server');
+      toast.error(t('settings.serverUnreachable'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void loadTokens();
@@ -77,7 +72,7 @@ export function LeadIntakeTokens() {
   async function createToken() {
     const trimmed = label.trim();
     if (trimmed.length > MAX_LABEL_LEN) {
-      toast.error(`Label must be ${MAX_LABEL_LEN} characters or fewer`);
+      toast.error(t('settings.invite.labelTooLong', { n: MAX_LABEL_LEN }));
       return;
     }
 
@@ -90,7 +85,7 @@ export function LeadIntakeTokens() {
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to create intake token');
+        toast.error(payload.error || t('settings.intake.createError'));
         return;
       }
 
@@ -102,7 +97,7 @@ export function LeadIntakeTokens() {
       setLabel('');
     } catch (err) {
       console.error('[LeadIntakeTokens] create error:', err);
-      toast.error('Could not reach the server');
+      toast.error(t('settings.serverUnreachable'));
     } finally {
       setCreating(false);
     }
@@ -116,14 +111,14 @@ export function LeadIntakeTokens() {
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to revoke intake token');
+        toast.error(payload.error || t('settings.intake.revokeError'));
         return;
       }
       setTokens((current) => current.filter((token) => token.id !== id));
-      toast.success('Intake token revoked');
+      toast.success(t('settings.intake.revoked'));
     } catch (err) {
       console.error('[LeadIntakeTokens] revoke error:', err);
-      toast.error('Could not reach the server');
+      toast.error(t('settings.serverUnreachable'));
     } finally {
       setRevokingId(null);
     }
@@ -134,7 +129,7 @@ export function LeadIntakeTokens() {
       await navigator.clipboard.writeText(value);
       toast.success(message);
     } catch {
-      toast.error('Clipboard blocked — copy the value manually');
+      toast.error(t('settings.clipboardBlocked'));
     }
   }
 
@@ -149,10 +144,9 @@ export function LeadIntakeTokens() {
   return (
     <div className="mt-4 space-y-6">
       <div>
-        <h2 className="text-lg font-semibold text-white">Site lead intake</h2>
+        <h2 className="text-lg font-semibold text-white">{t('settings.intake.title')}</h2>
         <p className="text-sm text-slate-400">
-          Generate revocable credentials for landing pages and website forms.
-          Each valid submission creates a card in the default pipeline.
+          {t('settings.intake.subtitle')}
         </p>
       </div>
 
@@ -160,7 +154,7 @@ export function LeadIntakeTokens() {
         <CardContent className="space-y-4 p-4">
           <div className="space-y-2">
             <Label htmlFor="intake-token-label" className="text-slate-300">
-              Integration label
+              {t('settings.intake.label')}
             </Label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input
@@ -168,7 +162,7 @@ export function LeadIntakeTokens() {
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
                 maxLength={MAX_LABEL_LEN}
-                placeholder="e.g. Main landing page"
+                placeholder={t('settings.intake.labelPlaceholder')}
                 className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
               />
               <Button
@@ -181,24 +175,23 @@ export function LeadIntakeTokens() {
                 ) : (
                   <Plus className="size-4" />
                 )}
-                Generate token
+                {t('settings.intake.generate')}
               </Button>
             </div>
             <p className="text-xs text-slate-500">
-              Use a separate token per site so a compromised integration can be
-              revoked without breaking the others.
+              {t('settings.intake.hint')}
             </p>
           </div>
         </CardContent>
       </Card>
 
       <div className="space-y-2">
-        <h3 className="text-sm font-medium text-slate-300">Active tokens</h3>
+        <h3 className="text-sm font-medium text-slate-300">{t('settings.intake.active')}</h3>
         {tokens.length === 0 ? (
           <Card className="border-slate-700 bg-slate-900 ring-0">
             <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
               <KeyRound className="size-7 text-slate-600" />
-              <p className="text-sm text-slate-400">No active tokens yet.</p>
+              <p className="text-sm text-slate-400">{t('settings.intake.empty')}</p>
             </CardContent>
           </Card>
         ) : (
@@ -212,11 +205,11 @@ export function LeadIntakeTokens() {
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-white">
-                        {token.label || 'Untitled integration'}
+                        {token.label || t('settings.intake.untitled')}
                       </p>
                       <p className="text-xs text-slate-500">
-                        Created {fmtDate(token.created_at)} · Last used{' '}
-                        {fmtDate(token.last_used_at)}
+                        {t('settings.members.createdOn', { date: fmtDate(token.created_at) })} ·{' '}
+                        {t('settings.intake.lastUsed', { date: fmtDate(token.last_used_at) })}
                       </p>
                     </div>
                     <Button
@@ -231,7 +224,7 @@ export function LeadIntakeTokens() {
                       ) : (
                         <Trash2 className="size-4" />
                       )}
-                      Revoke
+                      {t('settings.intake.revoke')}
                     </Button>
                   </li>
                 ))}
@@ -245,14 +238,13 @@ export function LeadIntakeTokens() {
         open={created !== null}
         onOpenChange={(open) => !open && setCreated(null)}
       >
-        <DialogContent className="border-slate-700 bg-slate-900 sm:max-w-lg">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto border-slate-700 bg-slate-900 sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-white">
-              Intake token created
+              {t('settings.intake.createdTitle')}
             </DialogTitle>
             <DialogDescription className="text-slate-400">
-              Copy this token now. Only its SHA-256 hash is stored, so the
-              plaintext cannot be shown again.
+              {t('settings.intake.createdBody')}
             </DialogDescription>
           </DialogHeader>
           {created && (
@@ -263,20 +255,20 @@ export function LeadIntakeTokens() {
                 onCopy={() =>
                   copy(
                     `${window.location.origin}${created.endpoint}`,
-                    'Endpoint copied'
+                    t('settings.intake.endpointCopied')
                   )
                 }
               />
               <CredentialRow
                 label="Token"
                 value={created.token}
-                onCopy={() => copy(created.token, 'Token copied')}
+                onCopy={() => copy(created.token, t('settings.intake.tokenCopied'))}
                 primary
               />
               <div className="rounded-md border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
-                Send JSON with <code>token</code>, <code>phone</code>, and
-                optional <code>name</code>, <code>email</code>, <code>utm</code>
-                , and the honeypot field <code>company</code>.
+                {t('settings.intake.jsonHint1')} <code>token</code>, <code>phone</code>{' '}
+                {t('settings.intake.jsonHint2')} <code>name</code>, <code>email</code>, <code>utm</code>
+                {t('settings.intake.jsonHint3')} <code>company</code>.
               </div>
             </div>
           )}
@@ -285,7 +277,7 @@ export function LeadIntakeTokens() {
               onClick={() => setCreated(null)}
               className="bg-primary text-primary-foreground hover:bg-primary/90"
             >
-              Done
+              {t('settings.done')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -305,6 +297,7 @@ function CredentialRow({
   onCopy: () => void;
   primary?: boolean;
 }) {
+  const { t } = useTranslations();
   return (
     <div className="space-y-2">
       <Label className="text-slate-300">{label}</Label>
@@ -313,11 +306,12 @@ function CredentialRow({
           readOnly
           value={value}
           onFocus={(event) => event.currentTarget.select()}
-          className="border-slate-700 bg-slate-800 font-mono text-xs text-white"
+          className="min-w-0 border-slate-700 bg-slate-800 font-mono text-xs text-white"
         />
         <Button
           variant={primary ? 'default' : 'outline'}
           onClick={onCopy}
+          aria-label={t('settings.copy')}
           className={
             primary
               ? 'bg-primary text-primary-foreground hover:bg-primary/90'
@@ -325,7 +319,7 @@ function CredentialRow({
           }
         >
           <Copy className="size-4" />
-          {primary ? 'Copy' : null}
+          {primary ? t('settings.copy') : null}
         </Button>
       </div>
     </div>

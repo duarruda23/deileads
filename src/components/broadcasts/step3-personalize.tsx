@@ -13,6 +13,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ArrowLeft, ArrowRight, Eye, Loader2 } from 'lucide-react';
+import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
 
 type VariableType = 'static' | 'field' | 'custom_field';
 
@@ -29,13 +31,19 @@ interface Step3Props {
   onBack: () => void;
 }
 
-const contactFields = [
-  { value: 'name', label: 'Contact Name' },
-  { value: 'first_name', label: 'Contact First Name' },
-  { value: 'phone', label: 'Phone Number' },
-  { value: 'email', label: 'Email Address' },
-  { value: 'company', label: 'Company' },
+const contactFields: { value: string; labelKey: DictKey }[] = [
+  { value: 'name', labelKey: 'broadcasts.step3.contactName' },
+  { value: 'first_name', labelKey: 'broadcasts.step3.contactFirstName' },
+  { value: 'phone', labelKey: 'broadcasts.step3.phone' },
+  { value: 'email', labelKey: 'broadcasts.step3.email' },
+  { value: 'company', labelKey: 'broadcasts.step3.company' },
 ];
+
+const mappingTypeKeys: Record<VariableType, DictKey> = {
+  static: 'broadcasts.step3.static',
+  field: 'broadcasts.step3.contactField',
+  custom_field: 'broadcasts.step3.customField',
+};
 
 const SAMPLE_CONTACT: Contact = {
   id: 'sample',
@@ -56,6 +64,7 @@ export function Step3Personalize({
   onNext,
   onBack,
 }: Step3Props) {
+  const { t } = useTranslations();
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingFields, setLoadingFields] = useState(true);
   const [firstContact, setFirstContact] = useState<Contact | null>(null);
@@ -184,22 +193,21 @@ export function Step3Personalize({
 
   const previewLabel = firstContact
     ? firstContact.name || firstContact.phone
-    : 'sample data';
+    : t('broadcasts.step3.sampleData');
 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold text-white">Personalize Message</h2>
+        <h2 className="text-lg font-semibold text-white">{t('broadcasts.step3.title')}</h2>
         <p className="mt-1 text-sm text-slate-400">
-          Map template variables to contact fields, custom fields, or static
-          values.
+          {t('broadcasts.step3.subtitle')}
         </p>
       </div>
 
       {placeholders.length === 0 ? (
         <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-center">
           <p className="text-sm text-slate-400">
-            This template has no variables to personalize.
+            {t('broadcasts.step3.noVariables')}
           </p>
         </div>
       ) : (
@@ -222,7 +230,7 @@ export function Step3Personalize({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-slate-400">
-                      Mapping Type
+                      {t('broadcasts.step3.mappingType')}
                     </label>
                     <Select
                       value={mapping.type}
@@ -234,13 +242,18 @@ export function Step3Personalize({
                       }
                     >
                       <SelectTrigger className="w-full border-slate-700 bg-slate-800 text-white">
-                        <SelectValue />
+                        <SelectValue>
+                          {(val: string) =>
+                            mappingTypeKeys[val as VariableType]
+                              ? t(mappingTypeKeys[val as VariableType])
+                              : val}
+                        </SelectValue>
                       </SelectTrigger>
                       <SelectContent className="border-slate-700 bg-slate-800">
-                        <SelectItem value="static">Static Value</SelectItem>
-                        <SelectItem value="field">Contact Field</SelectItem>
+                        <SelectItem value="static">{t('broadcasts.step3.static')}</SelectItem>
+                        <SelectItem value="field">{t('broadcasts.step3.contactField')}</SelectItem>
                         <SelectItem value="custom_field">
-                          Custom Field
+                          {t('broadcasts.step3.customField')}
                         </SelectItem>
                       </SelectContent>
                     </Select>
@@ -248,7 +261,7 @@ export function Step3Personalize({
 
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-slate-400">
-                      {mapping.type === 'static' ? 'Value' : 'Field'}
+                      {mapping.type === 'static' ? t('broadcasts.step3.value') : t('broadcasts.step3.field')}
                     </label>
                     {mapping.type === 'static' ? (
                       <Input
@@ -256,7 +269,7 @@ export function Step3Personalize({
                         onChange={(e) =>
                           updateVariable(key, { value: e.target.value })
                         }
-                        placeholder="Enter value..."
+                        placeholder={t('broadcasts.step3.enterValue')}
                         className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
                       />
                     ) : mapping.type === 'field' ? (
@@ -267,12 +280,17 @@ export function Step3Personalize({
                         }
                       >
                         <SelectTrigger className="w-full border-slate-700 bg-slate-800 text-white">
-                          <SelectValue placeholder="Select field..." />
+                          <SelectValue placeholder={t('broadcasts.step3.selectField')}>
+                            {(val: string | null) => {
+                              const f = contactFields.find((cf) => cf.value === val);
+                              return f ? t(f.labelKey) : t('broadcasts.step3.selectField');
+                            }}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent className="border-slate-700 bg-slate-800">
                           {contactFields.map((field) => (
                             <SelectItem key={field.value} value={field.value}>
-                              {field.label}
+                              {t(field.labelKey)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -288,12 +306,21 @@ export function Step3Personalize({
                           <SelectValue
                             placeholder={
                               loadingFields
-                                ? 'Loading…'
+                                ? t('broadcasts.step3.loading')
                                 : customFields.length === 0
-                                  ? 'No custom fields'
-                                  : 'Select custom field…'
+                                  ? t('broadcasts.step3.noCustomFields')
+                                  : t('broadcasts.step3.selectCustomField')
                             }
-                          />
+                          >
+                            {(val: string | null) =>
+                              customFields.find((f) => f.id === val)?.field_name ??
+                              (loadingFields
+                                ? t('broadcasts.step3.loading')
+                                : customFields.length === 0
+                                  ? t('broadcasts.step3.noCustomFields')
+                                  : t('broadcasts.step3.selectCustomField'))
+                            }
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent className="border-slate-700 bg-slate-800">
                           {customFields.map((f) => (
@@ -315,9 +342,9 @@ export function Step3Personalize({
       {/* Live Preview — rendered as a WhatsApp-style bubble so the user
           sees approximately what the recipient will see. */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-        <div className="mb-3 flex items-center gap-2">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <Eye className="h-4 w-4 text-primary" />
-          <p className="text-sm font-medium text-white">Live Preview</p>
+          <p className="text-sm font-medium text-white">{t('broadcasts.step3.preview')}</p>
           <span className="text-xs text-slate-500">({previewLabel})</span>
           {loadingPreview && (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
@@ -325,7 +352,7 @@ export function Step3Personalize({
         </div>
         <div className="rounded-lg bg-[#0e1a12] p-3">
           <div className="ml-auto max-w-[85%] rounded-lg bg-primary/30 px-3 py-2 shadow-sm">
-            <p className="whitespace-pre-wrap text-sm text-primary">
+            <p className="whitespace-pre-wrap break-words text-sm text-primary">
               {previewText}
             </p>
           </div>
@@ -334,11 +361,11 @@ export function Step3Personalize({
 
       {unmappedKeys.length > 0 && (
         <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-          Map every placeholder before continuing — still missing{' '}
+          {t('broadcasts.step3.missingBefore')}{' '}
           <span className="font-mono font-semibold">
             {unmappedKeys.join(', ')}
           </span>
-          . Otherwise those placeholders will ship to Meta as empty strings.
+          {t('broadcasts.step3.missingAfter')}
         </div>
       )}
 
@@ -349,14 +376,14 @@ export function Step3Personalize({
           className="border-slate-700 text-slate-300"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back
+          {t('broadcasts.wizard.back')}
         </Button>
         <Button
           onClick={onNext}
           disabled={unmappedKeys.length > 0}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
-          Next
+          {t('broadcasts.wizard.next')}
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>

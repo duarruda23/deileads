@@ -23,6 +23,7 @@
  */
 
 import type { BuilderNode } from "@/components/flows/shared";
+import { tStatic } from "@/lib/i18n/t";
 
 export interface CanvasEdge {
   /** Stable per-edge id — required by React-Flow. */
@@ -70,7 +71,7 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
             source: node.node_key,
             target: trueNext,
             sourceHandle: "true",
-            label: "true",
+            label: tStatic("flows.edge.true"),
           });
         }
         if (falseNext && knownKeys.has(falseNext)) {
@@ -79,7 +80,7 @@ export function deriveCanvasEdges(nodes: BuilderNode[]): CanvasEdge[] {
             source: node.node_key,
             target: falseNext,
             sourceHandle: "false",
-            label: "false",
+            label: tStatic("flows.edge.false"),
           });
         }
         break;
@@ -179,12 +180,12 @@ export function outgoingSlots(node: BuilderNode): OutgoingSlot[] {
     case "send_media":
     case "collect_input":
     case "set_tag":
-      return [{ id: "next", label: "Next" }];
+      return [{ id: "next", label: tStatic("flows.edge.next") }];
 
     case "condition":
       return [
-        { id: "true", label: "true" },
-        { id: "false", label: "false" },
+        { id: "true", label: tStatic("flows.edge.true") },
+        { id: "false", label: tStatic("flows.edge.false") },
       ];
 
     case "send_buttons": {

@@ -7,6 +7,8 @@ import { Coins, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { CURRENCIES } from "@/lib/currency";
+import { useTranslations } from "@/hooks/use-translations";
+import type { DictKey } from "@/lib/i18n/dictionaries";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -28,6 +30,7 @@ import {
  */
 export function DealsSettings() {
   const supabase = createClient();
+  const { t } = useTranslations();
   const {
     accountId,
     defaultCurrency,
@@ -55,7 +58,7 @@ export function DealsSettings() {
       .update({ default_currency: selected })
       .eq("id", accountId);
     if (error) {
-      toast.error("Failed to save default currency");
+      toast.error(t("settings.deals.saveError"));
       setSaving(false);
       return;
     }
@@ -63,7 +66,7 @@ export function DealsSettings() {
     // and every total pick it up without a full reload.
     await refreshProfile();
     setSaving(false);
-    toast.success("Default currency updated");
+    toast.success(t("settings.deals.saved"));
   }
 
   return (
@@ -72,17 +75,15 @@ export function DealsSettings() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-white">
             <Coins className="size-4 text-primary" />
-            Default currency
+            {t("settings.deals.title")}
           </CardTitle>
           <CardDescription className="text-slate-400">
-            New deals default to this currency, and pipeline and
-            dashboard totals are shown in it. Existing deals keep the
-            currency they were saved with.
+            {t("settings.deals.description")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-2 sm:max-w-xs">
-            <Label className="text-slate-300">Currency</Label>
+            <Label className="text-slate-300">{t("settings.deals.currency")}</Label>
             <select
               value={selected}
               onChange={(e) => setSelected(e.target.value)}
@@ -91,13 +92,13 @@ export function DealsSettings() {
             >
               {CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
-                  {c.code} — {c.label}
+                  {c.code} — {t(`settings.currency.${c.code}` as DictKey)}
                 </option>
               ))}
             </select>
             {!canEditSettings && (
               <p className="text-xs text-slate-500">
-                Only account admins can change the default currency.
+                {t("settings.deals.adminOnly")}
               </p>
             )}
           </div>
@@ -111,10 +112,10 @@ export function DealsSettings() {
               {saving ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Saving...
+                  {t("settings.saving")}
                 </>
               ) : (
-                "Save"
+                t("settings.save")
               )}
             </Button>
           )}

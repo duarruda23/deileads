@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
-import { cn } from '@/lib/utils';
 import type { Contact, Deal, ContactNote, Tag } from '@/types';
 import {
   Phone,
@@ -19,7 +18,9 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { format } from 'date-fns';
+import { formatDateTime, formatPhone } from '@/lib/format';
+import { formatCurrency } from '@/lib/currency';
+import { useTranslations } from '@/hooks/use-translations';
 
 interface ContactSidebarProps {
   contact: Contact | null;
@@ -27,6 +28,7 @@ interface ContactSidebarProps {
 
 export function ContactSidebar({ contact }: ContactSidebarProps) {
   const { accountId } = useAuth();
+  const { t } = useTranslations();
   const [copied, setCopied] = useState(false);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [notes, setNotes] = useState<ContactNote[]>([]);
@@ -119,7 +121,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   if (!contact) {
     return (
       <div className="flex h-full w-70 items-center justify-center border-l border-slate-800 bg-slate-900">
-        <p className="text-sm text-slate-500">Select a conversation</p>
+        <p className="text-sm text-slate-500">{t('inbox.selectConversation')}</p>
       </div>
     );
   }
@@ -127,8 +129,8 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const displayName =
     contact.name ||
     contact.instagram_username ||
-    contact.phone ||
-    'Instagram contact';
+    formatPhone(contact.phone) ||
+    t('inbox.instagramContact');
   const initials = displayName.charAt(0).toUpperCase();
 
   return (
@@ -148,7 +150,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
                 initials
               )}
             </div>
-            <h3 className="mt-3 text-sm font-semibold text-white">
+            <h3 className="mt-3 max-w-full text-sm font-semibold break-words text-white">
               {displayName}
             </h3>
             {contact.company && (
@@ -164,7 +166,9 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
                 className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-300 transition-colors hover:bg-slate-800"
               >
                 <Phone className="h-4 w-4 text-slate-500" />
-                <span className="flex-1 text-left">{contact.phone}</span>
+                <span className="min-w-0 flex-1 truncate text-left">
+                  {formatPhone(contact.phone)}
+                </span>
                 {copied ? (
                   <Check className="text-primary h-3 w-3" />
                 ) : (
@@ -199,11 +203,11 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
           <div>
             <div className="flex items-center gap-2 px-1 text-xs font-medium tracking-wider text-slate-500 uppercase">
               <TagIcon className="h-3 w-3" />
-              Tags
+              {t('inbox.sidebar.tags')}
             </div>
             <div className="mt-2 flex flex-wrap gap-1">
               {tags.length === 0 ? (
-                <p className="px-1 text-xs text-slate-600">No tags</p>
+                <p className="px-1 text-xs text-slate-600">{t('inbox.sidebar.noTags')}</p>
               ) : (
                 tags.map((tag) => (
                   <span
@@ -228,25 +232,22 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
           <div>
             <div className="flex items-center gap-2 px-1 text-xs font-medium tracking-wider text-slate-500 uppercase">
               <DollarSign className="h-3 w-3" />
-              Active Deals
+              {t('inbox.sidebar.activeDeals')}
             </div>
             <div className="mt-2 space-y-2">
               {deals.length === 0 ? (
-                <p className="px-1 text-xs text-slate-600">No deals</p>
+                <p className="px-1 text-xs text-slate-600">{t('inbox.sidebar.noDeals')}</p>
               ) : (
                 deals.map((deal) => (
                   <div
                     key={deal.id}
                     className="rounded-lg bg-slate-800 px-3 py-2"
                   >
-                    <p className="text-sm font-medium text-white">
+                    <p className="text-sm font-medium break-words text-white">
                       {deal.title}
                     </p>
                     <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
-                      <span>
-                        {deal.currency ?? '$'}
-                        {deal.value.toLocaleString()}
-                      </span>
+                      <span>{formatCurrency(Number(deal.value) || 0, deal.currency)}</span>
                       {deal.stage && (
                         <span
                           className="rounded-full px-1.5 py-0.5 text-[10px]"
@@ -272,14 +273,14 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
           <div>
             <div className="flex items-center gap-2 px-1 text-xs font-medium tracking-wider text-slate-500 uppercase">
               <StickyNote className="h-3 w-3" />
-              Notes
+              {t('inbox.sidebar.notes')}
             </div>
             <div className="mt-2">
               <div className="flex gap-2">
                 <textarea
                   value={newNote}
                   onChange={(e) => setNewNote(e.target.value)}
-                  placeholder="Add a note..."
+                  placeholder={t('inbox.sidebar.addNote')}
                   rows={2}
                   className="focus:border-primary/50 flex-1 resize-none rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none"
                 />
@@ -299,11 +300,11 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
                     key={note.id}
                     className="rounded-lg bg-slate-800 px-3 py-2"
                   >
-                    <p className="text-xs whitespace-pre-wrap text-slate-300">
+                    <p className="text-xs break-words whitespace-pre-wrap text-slate-300">
                       {note.note_text}
                     </p>
                     <p className="mt-1 text-[10px] text-slate-600">
-                      {format(new Date(note.created_at), 'MMM d, yyyy HH:mm')}
+                      {formatDateTime(note.created_at)}
                     </p>
                   </div>
                 ))}

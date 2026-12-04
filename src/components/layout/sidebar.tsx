@@ -38,32 +38,32 @@ import type { AccountRole } from "@/lib/auth/roles";
 // wants to recolour "agent" rows, this is the one diff.
 const ROLE_CHIP: Record<
   AccountRole,
-  { icon: typeof Crown; label: string; className: string }
+  { icon: typeof Crown; labelKey: DictKey; className: string }
 > = {
   owner: {
     icon: Crown,
-    label: "Owner",
+    labelKey: "common.role.owner",
     // Amber: scarce, immutable, "the boss" — gets visual emphasis.
     className:
       "border-amber-500/40 bg-amber-500/10 text-amber-300",
   },
   admin: {
     icon: Shield,
-    label: "Admin",
+    labelKey: "common.role.admin",
     // Primary-tinted: significant but not as scarce as owner.
     className:
       "border-primary/40 bg-primary/10 text-primary",
   },
   agent: {
     icon: UserCog,
-    label: "Agent",
+    labelKey: "common.role.agent",
     // Neutral slate: the operational default.
     className:
       "border-slate-700 bg-slate-800 text-slate-300",
   },
   viewer: {
     icon: User,
-    label: "Viewer",
+    labelKey: "common.role.viewer",
     // Muted slate: read-only role; visually quieter than agent.
     className:
       "border-slate-800 bg-slate-900 text-slate-500",
@@ -168,7 +168,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           part of the main flex row there. */}
       <button
         type="button"
-        aria-label="Close menu"
+        aria-label={t("common.closeMenu")}
         onClick={onClose}
         className={cn(
           "fixed inset-0 z-30 bg-slate-950/70 backdrop-blur-sm transition-opacity lg:hidden",
@@ -187,7 +187,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           // Desktop: static, always visible — reset all the mobile framing.
           "lg:static lg:z-0 lg:w-60 lg:translate-x-0 lg:transition-none",
         )}
-        aria-label="Primary"
+        aria-label={t("common.primaryNav")}
       >
         {/* Logo row. On mobile we put a close button here; on desktop the
             close button is hidden since the sidebar is always-visible. */}
@@ -196,14 +196,14 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <BrandMark className={IS_VELAR ? "h-5 w-5" : "h-4 w-4"} />
             </div>
-            <span className="text-sm font-semibold text-white">
+            <span className="truncate text-sm font-semibold text-white">
               {BRAND.name}
             </span>
           </Link>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close menu"
+            aria-label={t("common.closeMenu")}
             className="flex h-9 w-9 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
           >
             <X className="h-5 w-5" />
@@ -235,10 +235,10 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     )}
                   >
                     <item.icon className="h-4 w-4" />
-                    <span className="flex-1">{t(item.labelKey)}</span>
+                    <span className="min-w-0 flex-1 truncate">{t(item.labelKey)}</span>
                     {item.beta && (
                       <span
-                        aria-label="Beta feature"
+                        aria-label={t("common.betaFeature")}
                         className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-300"
                       >
                         Beta
@@ -246,8 +246,8 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     )}
                     {showTaskBadge && (
                       <span
-                        title={`${taskAlerts.overdue} atrasada(s), ${taskAlerts.today} pra hoje`}
-                        aria-label={`${taskAlerts.overdue} tarefas atrasadas e ${taskAlerts.today} pra hoje`}
+                        title={t("tasks.badgeTitle", { overdue: taskAlerts.overdue, today: taskAlerts.today })}
+                        aria-label={t("tasks.badgeAria", { overdue: taskAlerts.overdue, today: taskAlerts.today })}
                         className={cn(
                           "min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold",
                           taskAlerts.overdue > 0
@@ -260,7 +260,11 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     )}
                     {showUnreadDot && (
                       <span
-                        aria-label={`${totalUnread} unread conversation${totalUnread === 1 ? "" : "s"}`}
+                        aria-label={
+                          totalUnread === 1
+                            ? t("common.unreadOne")
+                            : t("common.unreadMany", { n: totalUnread })
+                        }
                         className="relative flex h-2 w-2"
                       >
                         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
@@ -328,7 +332,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                       className={`ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider ${meta.className}`}
                     >
                       <Icon className="size-3" />
-                      {meta.label}
+                      {t(meta.labelKey)}
                     </span>
                   );
                 })()
@@ -352,7 +356,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               </Avatar>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-white">
-                  {profile?.full_name ?? "User"}
+                  {profile?.full_name ?? t("common.user")}
                 </p>
                 <p className="truncate text-xs text-slate-400">
                   {profile?.email ?? ""}
@@ -375,7 +379,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 }
               >
                 <User className="size-4" />
-                Profile
+                {t("header.profile")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 render={
@@ -387,7 +391,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 }
               >
                 <Settings className="size-4" />
-                Settings
+                {t("header.settings")}
               </DropdownMenuItem>
               <DropdownMenuSeparator className="bg-slate-800" />
               <DropdownMenuItem
@@ -395,7 +399,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 className="text-slate-200 focus:bg-slate-800 focus:text-white"
               >
                 <LogOut className="size-4" />
-                Sign out
+                {t("header.signOut")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

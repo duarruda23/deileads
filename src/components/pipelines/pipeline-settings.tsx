@@ -38,15 +38,17 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
 import { savePipelineMembers } from "@/lib/pipelines/members";
+import { useTranslations } from "@/hooks/use-translations";
+import type { DictKey } from "@/lib/i18n/dictionaries";
 import {
   PipelineMembersPicker,
   type MemberOption,
 } from "@/components/pipelines/pipeline-members-picker";
 
-const STAGE_TYPES: { value: PipelineStage["stage_type"]; label: string }[] = [
-  { value: "open", label: "Aberto" },
-  { value: "won", label: "Ganho" },
-  { value: "lost", label: "Perdido" },
+const STAGE_TYPES: { value: PipelineStage["stage_type"]; labelKey: DictKey }[] = [
+  { value: "open", labelKey: "pipelines.settings.typeOpen" },
+  { value: "won", labelKey: "pipelines.settings.typeWon" },
+  { value: "lost", labelKey: "pipelines.settings.typeLost" },
 ];
 
 const STAGE_COLORS = [
@@ -89,6 +91,7 @@ export function PipelineSettings({
 }: PipelineSettingsProps) {
   const supabase = createClient();
   const { accountId } = useAuth();
+  const { t } = useTranslations();
   // Agents manage pipelines too, but deleting one cascades its deals,
   // so that stays admin-only (pipelines_delete policy, migration 049).
   const canDeletePipeline = useCan("edit-settings");
@@ -159,14 +162,14 @@ export function PipelineSettings({
     onMembersChanged();
 
     if (renameRes.error || stagesRes.error || membersRes.error) {
-      toast.error("Failed to save pipeline");
+      toast.error(t("pipelines.settings.toastSaveFailed"));
       return;
     }
 
     onOpenChange(false);
     onPipelinesChanged();
     onStagesChanged();
-    toast.success("Pipeline saved");
+    toast.success(t("pipelines.settings.toastSaved"));
   }
 
   async function handleAddStage() {
@@ -184,7 +187,7 @@ export function PipelineSettings({
       .select()
       .single();
     if (error || !data) {
-      toast.error("Failed to add stage");
+      toast.error(t("pipelines.settings.toastAddStageFailed"));
       return;
     }
     setLocalStages([...localStages, data as PipelineStage]);
@@ -200,7 +203,7 @@ export function PipelineSettings({
       .select("id", { count: "exact", head: true })
       .eq("stage_id", stageId);
     if (count && count > 0) {
-      toast.error("Move or delete deals in this stage first");
+      toast.error(t("pipelines.settings.toastStageHasDeals"));
       return;
     }
     const { error } = await supabase
@@ -208,7 +211,7 @@ export function PipelineSettings({
       .delete()
       .eq("id", stageId);
     if (error) {
-      toast.error("Failed to delete stage");
+      toast.error(t("pipelines.settings.toastDeleteStageFailed"));
       return;
     }
     setLocalStages(localStages.filter((s) => s.id !== stageId));
@@ -223,19 +226,19 @@ export function PipelineSettings({
       .eq("id", pipeline.id);
     setDeleting(false);
     if (error) {
-      toast.error("Failed to delete pipeline");
+      toast.error(t("pipelines.settings.toastDeleteFailed"));
       return;
     }
     onOpenChange(false);
     onPipelinesChanged();
-    toast.success("Pipeline deleted");
+    toast.success(t("pipelines.settings.toastDeleted"));
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md bg-slate-900 border-slate-700 max-h-[85vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-md bg-slate-900 border-slate-700 max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-white">Manage Pipeline</DialogTitle>
+          <DialogTitle className="text-white">{t("pipelines.settings.title")}</DialogTitle>
         </DialogHeader>
 
         {showDeleteConfirm ? (
@@ -244,11 +247,10 @@ export function PipelineSettings({
               <AlertTriangle className="h-5 w-5 shrink-0 text-red-400" />
               <div>
                 <p className="text-sm font-medium text-red-400">
-                  Delete Pipeline
+                  {t("pipelines.settings.deletePipeline")}
                 </p>
                 <p className="mt-1 text-xs text-slate-400">
-                  This will archive all deals in this pipeline. This cannot be
-                  undone.
+                  {t("pipelines.settings.deleteWarning")}
                 </p>
               </div>
             </div>
@@ -258,14 +260,16 @@ export function PipelineSettings({
                 onClick={() => setShowDeleteConfirm(false)}
                 className="border-slate-700 bg-transparent text-slate-300 hover:bg-slate-800"
               >
-                Cancel
+                {t("pipelines.cancel")}
               </Button>
               <Button
                 onClick={handleDeletePipeline}
                 disabled={deleting}
                 className="bg-red-600 text-white hover:bg-red-700"
               >
-                {deleting ? "Deleting..." : "Delete Pipeline"}
+                {deleting
+                  ? t("pipelines.settings.deleting")
+                  : t("pipelines.settings.deletePipeline")}
               </Button>
             </div>
           </div>
@@ -273,7 +277,7 @@ export function PipelineSettings({
           <>
             <div className="grid gap-4 py-2">
               <div className="grid gap-2">
-                <Label className="text-slate-300">Pipeline Name</Label>
+                <Label className="text-slate-300">{t("pipelines.pipelineName")}</Label>
                 <Input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -288,7 +292,7 @@ export function PipelineSettings({
               />
 
               <div className="grid gap-2">
-                <Label className="text-slate-300">Stages</Label>
+                <Label className="text-slate-300">{t("pipelines.settings.stages")}</Label>
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
@@ -339,16 +343,16 @@ export function PipelineSettings({
                         borderColor:
                           newStageColor === color ? "white" : "transparent",
                       }}
-                      aria-label={`Pick color ${color}`}
+                      aria-label={t("pipelines.settings.pickColor", { color })}
                     />
                   ))}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                   <Input
                     value={newStageName}
                     onChange={(e) => setNewStageName(e.target.value)}
-                    placeholder="New stage name"
-                    className="border-slate-700 bg-slate-800 text-sm text-white"
+                    placeholder={t("pipelines.settings.newStagePlaceholder")}
+                    className="min-w-0 flex-1 basis-full border-slate-700 bg-slate-800 text-sm text-white sm:basis-auto"
                     onKeyDown={(e) => {
                       if (e.key === "Enter") handleAddStage();
                     }}
@@ -358,12 +362,12 @@ export function PipelineSettings({
                     onChange={(e) =>
                       setNewStageType(e.target.value as PipelineStage["stage_type"])
                     }
-                    aria-label="Stage type"
+                    aria-label={t("pipelines.settings.stageType")}
                     className="h-9 shrink-0 rounded-md border border-slate-700 bg-slate-800 px-2 text-sm text-white"
                   >
-                    {STAGE_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
+                    {STAGE_TYPES.map((st) => (
+                      <option key={st.value} value={st.value}>
+                        {t(st.labelKey)}
                       </option>
                     ))}
                   </select>
@@ -375,7 +379,7 @@ export function PipelineSettings({
                     className="shrink-0 border-slate-700 bg-transparent text-slate-300 hover:bg-slate-800"
                   >
                     <Plus className="mr-1 h-3 w-3" />
-                    Add
+                    {t("pipelines.settings.add")}
                   </Button>
                 </div>
               </div>
@@ -386,18 +390,18 @@ export function PipelineSettings({
                 className="w-full border-slate-700 bg-transparent text-slate-300 hover:bg-slate-800"
               >
                 <Plus className="mr-1 h-3 w-3" />
-                Create a new pipeline
+                {t("pipelines.settings.createNew")}
               </Button>
             </div>
 
-            <DialogFooter className="border-slate-700 bg-slate-900/50">
+            <DialogFooter className="flex-wrap border-slate-700 bg-slate-900/50">
               {canDeletePipeline && (
                 <Button
                   variant="destructive"
                   onClick={() => setShowDeleteConfirm(true)}
                   className="mr-auto bg-red-600 hover:bg-red-700"
                 >
-                  Delete Pipeline
+                  {t("pipelines.settings.deletePipeline")}
                 </Button>
               )}
               <Button
@@ -405,14 +409,16 @@ export function PipelineSettings({
                 onClick={() => onOpenChange(false)}
                 className="border-slate-700 bg-transparent text-slate-300 hover:bg-slate-800"
               >
-                Cancel
+                {t("pipelines.cancel")}
               </Button>
               <Button
                 onClick={handleSave}
                 disabled={saving || !name.trim()}
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
-                {saving ? "Saving..." : "Save Changes"}
+                {saving
+                  ? t("pipelines.settings.saving")
+                  : t("pipelines.settings.saveChanges")}
               </Button>
             </DialogFooter>
           </>
@@ -439,6 +445,7 @@ function SortableStageRow({
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: stage.id });
+  const { t } = useTranslations();
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -457,7 +464,7 @@ function SortableStageRow({
         {...attributes}
         {...listeners}
         className="cursor-grab touch-none text-slate-500 hover:text-slate-300 active:cursor-grabbing"
-        aria-label="Drag to reorder"
+        aria-label={t("pipelines.settings.dragToReorder")}
       >
         <GripVertical className="h-4 w-4" />
       </button>
@@ -465,17 +472,17 @@ function SortableStageRow({
       <Input
         value={stage.name}
         onChange={(e) => onNameChange(e.target.value)}
-        className="h-7 flex-1 border-transparent bg-transparent text-sm text-white focus:border-slate-600"
+        className="h-7 min-w-0 flex-1 border-transparent bg-transparent text-sm text-white focus:border-slate-600"
       />
       <select
         value={stage.stage_type}
         onChange={(e) => onTypeChange(e.target.value as PipelineStage["stage_type"])}
-        aria-label={`Stage type for ${stage.name}`}
+        aria-label={t("pipelines.settings.stageTypeFor", { name: stage.name })}
         className="h-7 shrink-0 rounded-md border border-slate-700 bg-slate-900 px-1.5 text-xs text-white"
       >
-        {STAGE_TYPES.map((t) => (
-          <option key={t.value} value={t.value}>
-            {t.label}
+        {STAGE_TYPES.map((st) => (
+          <option key={st.value} value={st.value}>
+            {t(st.labelKey)}
           </option>
         ))}
       </select>
@@ -501,6 +508,7 @@ function ColorSwatch({
   colors: string[];
 }) {
   const [open, setOpen] = useState(false);
+  const { t } = useTranslations();
   return (
     <div className="relative">
       <button
@@ -508,7 +516,7 @@ function ColorSwatch({
         onClick={() => setOpen((v) => !v)}
         className="h-4 w-4 rounded-full border border-slate-600"
         style={{ backgroundColor: value }}
-        aria-label="Change color"
+        aria-label={t("pipelines.settings.changeColor")}
       />
       {open && (
         <>

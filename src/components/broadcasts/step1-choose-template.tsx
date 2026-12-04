@@ -5,11 +5,19 @@ import { createClient } from '@/lib/supabase/client';
 import { MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Loader2, FileText, ArrowRight } from 'lucide-react';
+import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
 
 const categoryColors: Record<string, string> = {
   Marketing: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
   Utility: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
   Authentication: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
+};
+
+const categoryKeys: Record<string, DictKey> = {
+  Marketing: 'broadcasts.step1.category.Marketing',
+  Utility: 'broadcasts.step1.category.Utility',
+  Authentication: 'broadcasts.step1.category.Authentication',
 };
 
 interface Step1Props {
@@ -20,6 +28,7 @@ interface Step1Props {
 }
 
 export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Props) {
+  const { t } = useTranslations();
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -40,14 +49,14 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
         if (fetchError) throw fetchError;
         setTemplates(data ?? []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load templates');
+        setError(err instanceof Error ? err.message : t('broadcasts.step1.loadFailed'));
       } finally {
         setLoading(false);
       }
     }
 
     fetchTemplates();
-  }, []);
+  }, [t]);
 
   if (loading) {
     return (
@@ -68,17 +77,17 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold text-white">Choose a Template</h2>
+        <h2 className="text-lg font-semibold text-white">{t('broadcasts.step1.title')}</h2>
         <p className="mt-1 text-sm text-slate-400">
-          Select an approved message template for your broadcast.
+          {t('broadcasts.step1.subtitle')}
         </p>
       </div>
 
       {templates.length === 0 ? (
         <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-slate-800 bg-slate-900/50">
           <FileText className="mb-2 h-8 w-8 text-slate-600" />
-          <p className="text-sm text-slate-400">No templates available.</p>
-          <p className="mt-1 text-xs text-slate-500">Create a template in Settings first.</p>
+          <p className="text-sm text-slate-400">{t('broadcasts.step1.empty')}</p>
+          <p className="mt-1 text-xs text-slate-500">{t('broadcasts.step1.emptyHint')}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -90,18 +99,18 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
               <button
                 key={template.id}
                 onClick={() => onSelect(template)}
-                className={`flex flex-col gap-3 rounded-xl border p-4 text-left transition-all ${
+                className={`flex min-w-0 flex-col gap-3 rounded-xl border p-4 text-left transition-all ${
                   isSelected
                     ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
                     : 'border-slate-800 bg-slate-900/50 hover:border-slate-700 hover:bg-slate-900'
                 }`}
               >
-                <div className="flex items-start justify-between">
-                  <h3 className="text-sm font-medium text-white">{template.name}</h3>
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="min-w-0 break-all text-sm font-medium text-white">{template.name}</h3>
                   <span
-                    className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${catColor}`}
+                    className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${catColor}`}
                   >
-                    {template.category}
+                    {categoryKeys[template.category] ? t(categoryKeys[template.category]) : template.category}
                   </span>
                 </div>
                 <p className="line-clamp-3 text-xs text-slate-400">{template.body_text}</p>
@@ -119,14 +128,14 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
 
       <div className="flex items-center justify-between border-t border-slate-800 pt-4">
         <Button variant="outline" onClick={onBack} className="border-slate-700 text-slate-300">
-          Back
+          {t('broadcasts.wizard.back')}
         </Button>
         <Button
           onClick={onNext}
           disabled={!selectedTemplate}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
-          Next
+          {t('broadcasts.wizard.next')}
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>

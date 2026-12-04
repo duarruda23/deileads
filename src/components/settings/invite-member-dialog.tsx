@@ -37,6 +37,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useAuth } from '@/hooks/use-auth';
+import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
 
 type InviteRole = 'admin' | 'agent' | 'viewer';
 
@@ -48,18 +50,23 @@ interface InviteMemberDialogProps {
   onCreated: () => void;
 }
 
-const EXPIRY_OPTIONS: { value: string; label: string }[] = [
-  { value: '1', label: '1 day' },
-  { value: '7', label: '7 days' },
-  { value: '30', label: '30 days' },
+// Rótulos traduzidos no render (t()).
+const EXPIRY_OPTIONS: { value: string; label: DictKey }[] = [
+  { value: '1', label: 'settings.invite.expiry1' },
+  { value: '7', label: 'settings.invite.expiry7' },
+  { value: '30', label: 'settings.invite.expiry30' },
 ];
 
-const ROLE_DESCRIPTIONS: Record<InviteRole, string> = {
-  admin:
-    'Can invite teammates, manage settings, send messages, and edit data.',
-  agent:
-    'Can use the inbox, contacts, broadcasts, automations, and flows. No settings or member access.',
-  viewer: 'Read-only access across every page. Cannot send or edit anything.',
+const ROLE_DESCRIPTIONS: Record<InviteRole, DictKey> = {
+  admin: 'settings.invite.roleDesc.admin',
+  agent: 'settings.invite.roleDesc.agent',
+  viewer: 'settings.invite.roleDesc.viewer',
+};
+
+const ROLE_LABELS: Record<InviteRole, DictKey> = {
+  admin: 'settings.role.admin',
+  agent: 'settings.role.agent',
+  viewer: 'settings.role.viewer',
 };
 
 // Server caps label at 80 chars (see src/app/api/account/invitations/route.ts).
@@ -82,6 +89,7 @@ export function InviteMemberDialog({
   onCreated,
 }: InviteMemberDialogProps) {
   const { account } = useAuth();
+  const { t } = useTranslations();
   const [role, setRole] = useState<InviteRole>('agent');
   const [expiry, setExpiry] = useState<string>('7');
   const [label, setLabel] = useState('');
@@ -116,7 +124,7 @@ export function InviteMemberDialog({
     // net for that path.
     const trimmedLabel = label.trim();
     if (trimmedLabel.length > MAX_LABEL_LEN) {
-      toast.error(`Label must be ${MAX_LABEL_LEN} characters or fewer`);
+      toast.error(t('settings.invite.labelTooLong', { n: MAX_LABEL_LEN }));
       return;
     }
     setSubmitting(true);
@@ -133,7 +141,7 @@ export function InviteMemberDialog({
 
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to create invitation');
+        toast.error(payload.error || t('settings.invite.createError'));
         return;
       }
 
@@ -151,12 +159,12 @@ export function InviteMemberDialog({
         // string if `account` hasn't loaded yet (shouldn't happen
         // — the dialog requires admin+ which requires a loaded
         // profile — but stay safe).
-        accountName: account?.name ?? 'our wacrm account',
+        accountName: account?.name ?? t('settings.invite.fallbackAccount'),
       });
       onCreated();
     } catch (err) {
       console.error('[InviteMemberDialog] create error:', err);
-      toast.error('Could not reach the server. Try again?');
+      toast.error(t('settings.serverUnreachable'));
     } finally {
       setSubmitting(false);
     }
@@ -166,12 +174,12 @@ export function InviteMemberDialog({
     if (!result) return;
     try {
       await navigator.clipboard.writeText(result.url);
-      toast.success('Invite link copied');
+      toast.success(t('settings.invite.copied'));
     } catch {
       // Most likely "not in a secure context" — happens on http://
       // local IPs. Surface the link in the toast so the admin can
       // hand-copy it.
-      toast.error('Clipboard blocked — copy the link manually');
+      toast.error(t('settings.invite.clipboardBlocked'));
     }
   }
 
@@ -180,8 +188,12 @@ export function InviteMemberDialog({
     // they're being invited to before clicking through. This matters
     // for users in multi-team contexts where "our wacrm account"
     // wouldn't be enough to disambiguate.
-    const accountName = result?.accountName ?? 'our wacrm account';
-    const message = `Join ${accountName} on wacrm using this link (valid for ${result?.expiresInDays} days): ${url}`;
+    const accountName = result?.accountName ?? t('settings.invite.fallbackAccount');
+    const message = t('settings.invite.waMessage', {
+      account: accountName,
+      n: result?.expiresInDays ?? '',
+      url,
+    });
     return `https://wa.me/?text=${encodeURIComponent(message)}`;
   }
 
@@ -196,33 +208,34 @@ export function InviteMemberDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="bg-slate-900 border-slate-700 sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto bg-slate-900 border-slate-700 sm:max-w-md">
         {result ? (
           <>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-white">
                 <Sparkles className="size-4 text-primary" />
-                Invite created
+                {t('settings.invite.createdTitle')}
               </DialogTitle>
               <DialogDescription className="text-slate-400">
-                Share this link with your new teammate. They&apos;ll be able
-                to sign up (or sign in) and join the account as{' '}
-                <span className="font-medium text-slate-300">{result.role}</span>
-                . The link is valid for{' '}
+                {t('settings.invite.createdBody')}{' '}
+                <span className="font-medium text-slate-300">{t(ROLE_LABELS[result.role])}</span>
+                {t('settings.invite.createdBodyValid')}{' '}
                 <span className="font-medium text-slate-300">
-                  {result.expiresInDays} day{result.expiresInDays === 1 ? '' : 's'}
+                  {result.expiresInDays === 1
+                    ? t('settings.invite.expiry1')
+                    : t('settings.invite.days', { n: result.expiresInDays })}
                 </span>
                 .
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-3 py-2">
-              <Label className="text-slate-300">Invite link</Label>
+              <Label className="text-slate-300">{t('settings.invite.link')}</Label>
               <div className="flex gap-2">
                 <Input
                   readOnly
                   value={result.url}
-                  className="bg-slate-800 border-slate-700 text-white font-mono text-xs"
+                  className="min-w-0 bg-slate-800 border-slate-700 text-white font-mono text-xs"
                   onFocus={(e) => e.currentTarget.select()}
                 />
                 <Button
@@ -231,7 +244,7 @@ export function InviteMemberDialog({
                   className="bg-primary hover:bg-primary/90 text-primary-foreground shrink-0"
                 >
                   <Copy className="size-4" />
-                  Copy
+                  {t('settings.copy')}
                 </Button>
               </div>
 
@@ -242,11 +255,9 @@ export function InviteMemberDialog({
                   intro, amber-200 for the body. */}
               <div className="rounded-md border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
                 <strong className="font-semibold text-amber-100">
-                  Save this link now.
+                  {t('settings.invite.saveNow')}
                 </strong>{' '}
-                We never store the plaintext — once you close this dialog
-                the URL is gone. To re-share, revoke this invite and create
-                a new one.
+                {t('settings.invite.saveNowBody')}
               </div>
 
               {/* Anchor styled with `buttonVariants` rather than wrapping
@@ -265,7 +276,7 @@ export function InviteMemberDialog({
                 })}
               >
                 <MessageCircle className="size-4" />
-                Send via WhatsApp
+                {t('settings.invite.sendWhatsapp')}
               </a>
             </div>
 
@@ -274,54 +285,60 @@ export function InviteMemberDialog({
                 onClick={handleClose}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
-                Done
+                {t('settings.done')}
               </Button>
             </DialogFooter>
           </>
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle className="text-white">Invite a teammate</DialogTitle>
+              <DialogTitle className="text-white">{t('settings.invite.title')}</DialogTitle>
               <DialogDescription className="text-slate-400">
-                Generate a one-time invite link. Share it via WhatsApp,
-                Slack, or any channel you like — no email service required.
+                {t('settings.invite.description')}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 py-2">
               <div className="space-y-2">
-                <Label className="text-slate-300">Role</Label>
+                <Label className="text-slate-300">{t('settings.invite.role')}</Label>
                 <Select
                   value={role}
                   onValueChange={(v) => v && setRole(v as InviteRole)}
                 >
                   <SelectTrigger className="w-full bg-slate-800 border-slate-700 text-white">
-                    <SelectValue />
+                    <SelectValue>
+                      {(v: InviteRole) => (v ? t(ROLE_LABELS[v]) : null)}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="admin">Admin</SelectItem>
-                    <SelectItem value="agent">Agent</SelectItem>
-                    <SelectItem value="viewer">Viewer</SelectItem>
+                    <SelectItem value="admin">{t('settings.role.admin')}</SelectItem>
+                    <SelectItem value="agent">{t('settings.role.agent')}</SelectItem>
+                    <SelectItem value="viewer">{t('settings.role.viewer')}</SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-slate-500">
-                  {ROLE_DESCRIPTIONS[role]}
+                  {t(ROLE_DESCRIPTIONS[role])}
                 </p>
               </div>
 
               <div className="space-y-2">
-                <Label className="text-slate-300">Link valid for</Label>
+                <Label className="text-slate-300">{t('settings.invite.validFor')}</Label>
                 <Select
                   value={expiry}
                   onValueChange={(v) => v && setExpiry(v)}
                 >
                   <SelectTrigger className="w-full bg-slate-800 border-slate-700 text-white">
-                    <SelectValue />
+                    <SelectValue>
+                      {(v: string) => {
+                        const opt = EXPIRY_OPTIONS.find((o) => o.value === v);
+                        return opt ? t(opt.label) : v;
+                      }}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {EXPIRY_OPTIONS.map((opt) => (
                       <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {t(opt.label)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -330,19 +347,18 @@ export function InviteMemberDialog({
 
               <div className="space-y-2">
                 <Label className="text-slate-300">
-                  Label{' '}
-                  <span className="text-xs text-slate-500">(optional)</span>
+                  {t('settings.invite.label')}{' '}
+                  <span className="text-xs text-slate-500">{t('settings.optional')}</span>
                 </Label>
                 <Input
-                  placeholder="e.g. Sara — support team"
+                  placeholder={t('settings.invite.labelPlaceholder')}
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   maxLength={MAX_LABEL_LEN}
                   className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
                 />
                 <p className="text-xs text-slate-500">
-                  Helps you remember who you sent the link to in the pending
-                  list below.
+                  {t('settings.invite.labelHint')}
                 </p>
               </div>
             </div>
@@ -353,7 +369,7 @@ export function InviteMemberDialog({
                 onClick={() => onOpenChange(false)}
                 className="border-slate-700 text-slate-300 hover:bg-slate-800"
               >
-                Cancel
+                {t('settings.cancel')}
               </Button>
               <Button
                 onClick={handleCreate}
@@ -363,10 +379,10 @@ export function InviteMemberDialog({
                 {submitting ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    Creating...
+                    {t('settings.creating')}
                   </>
                 ) : (
-                  'Generate link'
+                  t('settings.invite.generate')
                 )}
               </Button>
             </DialogFooter>

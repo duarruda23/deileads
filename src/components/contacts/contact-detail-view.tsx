@@ -5,6 +5,9 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { formatCurrency } from '@/lib/currency';
+import { formatDate, formatDateTime, formatPhone } from '@/lib/format';
+import { useTranslations } from '@/hooks/use-translations';
+import { IS_VELAR } from '@/lib/brand';
 import { toast } from 'sonner';
 import { useClaimPipelinePicker } from '@/components/pipelines/claim-pipeline-picker';
 import { claimContactLead } from '@/lib/leads/claim-client';
@@ -66,6 +69,7 @@ export function ContactDetailView({
   // returns 204 with no error, not a failure, so the old code path
   // reported success on a write that never actually happened.
   const canEdit = useCan('send-messages');
+  const { t } = useTranslations();
 
   // 034/035: only admin+ reassigns leads between vendors — same tier
   // as the lead-visibility-grants panel. Not an RLS boundary by
@@ -107,7 +111,8 @@ export function ContactDetailView({
       contactId
         ? {
             contactId,
-            contactLabel: contact?.name || contact?.phone || '',
+            contactLabel:
+              contact?.name || (contact?.phone ? formatPhone(contact.phone) : ''),
             assignedTo: contact?.owner_id ?? null,
           }
         : null,
@@ -259,7 +264,7 @@ export function ContactDetailView({
 
   async function saveDetails() {
     if (!contactId || !editPhone.trim()) {
-      toast.error('Phone number is required');
+      toast.error(t('contacts.detail.toastPhoneRequired'));
       return;
     }
 
@@ -287,7 +292,9 @@ export function ContactDetailView({
     // "Contact updated" success toast.
     if (error || !updated || updated.length === 0) {
       toast.error(
-        error ? 'Failed to update contact' : "You don't have permission to edit this contact",
+        error
+          ? t('contacts.detail.toastUpdateFailed')
+          : t('contacts.detail.toastNoEditPermission'),
       );
       setSavingDetails(false);
       return;
@@ -304,11 +311,11 @@ export function ContactDetailView({
       });
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || "Contact updated, but couldn't move its deal/conversation");
+        toast.error(payload.error || t('contacts.detail.toastReassignFailed'));
       }
     }
 
-    toast.success('Contact updated');
+    toast.success(t('contacts.detail.toastUpdated'));
     fetchContact();
     onUpdated();
     setSavingDetails(false);
@@ -326,7 +333,7 @@ export function ContactDetailView({
     try {
       const res = await claimContactLead(contactId, choice.pipelineId);
       if (!res.ok) {
-        toast.error(res.error || 'Failed to claim lead');
+        toast.error(res.error || t('contacts.detail.toastClaimFailed'));
         if (res.status === 409) {
           fetchContact();
           onUpdated();
@@ -334,11 +341,11 @@ export function ContactDetailView({
         return;
       }
       if (res.warning) toast.warning(res.warning);
-      else toast.success('Lead claimed');
+      else toast.success(t('contacts.detail.toastClaimed'));
       fetchContact();
       onUpdated();
     } catch {
-      toast.error('Could not reach the server');
+      toast.error(t('contacts.detail.toastServerUnreachable'));
     } finally {
       setClaiming(false);
     }
@@ -381,7 +388,7 @@ export function ContactDetailView({
     } = await supabase.auth.getSession();
     const user = session?.user;
     if (!user || !accountId) {
-      toast.error('Not authenticated');
+      toast.error(t('contacts.detail.toastNotAuthenticated'));
       setSavingNote(false);
       return;
     }
@@ -394,11 +401,11 @@ export function ContactDetailView({
     });
 
     if (error) {
-      toast.error('Failed to add note');
+      toast.error(t('contacts.detail.toastAddNoteFailed'));
     } else {
       setNewNote('');
       fetchNotes();
-      toast.success('Note added');
+      toast.success(t('contacts.detail.toastNoteAdded'));
     }
     setSavingNote(false);
   }
@@ -410,10 +417,10 @@ export function ContactDetailView({
       .eq('id', noteId);
 
     if (error) {
-      toast.error('Failed to delete note');
+      toast.error(t('contacts.detail.toastDeleteNoteFailed'));
     } else {
       setNotes((prev) => prev.filter((n) => n.id !== noteId));
-      toast.success('Note deleted');
+      toast.success(t('contacts.detail.toastNoteDeleted'));
     }
   }
 
@@ -424,7 +431,7 @@ export function ContactDetailView({
       .eq('id', task.id);
 
     if (error) {
-      toast.error('Failed to update task');
+      toast.error(t('contacts.detail.toastUpdateTaskFailed'));
     } else {
       notifyTasksChanged();
       fetchTasks();
@@ -435,11 +442,11 @@ export function ContactDetailView({
     const { error } = await supabase.from('tasks').delete().eq('id', taskId);
 
     if (error) {
-      toast.error('Failed to delete task');
+      toast.error(t('contacts.detail.toastDeleteTaskFailed'));
     } else {
-      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      setTasks((prev) => prev.filter((task) => task.id !== taskId));
       notifyTasksChanged();
-      toast.success('Task deleted');
+      toast.success(t('contacts.detail.toastTaskDeleted'));
     }
   }
 
@@ -469,9 +476,9 @@ export function ContactDetailView({
         if (error) throw error;
       }
 
-      toast.success('Custom fields saved');
+      toast.success(t('contacts.detail.toastCustomSaved'));
     } catch {
-      toast.error('Failed to save custom fields');
+      toast.error(t('contacts.detail.toastCustomFailed'));
     }
     setSavingCustom(false);
   }
@@ -509,18 +516,19 @@ export function ContactDetailView({
                 </Avatar>
                 <div className="flex-1 min-w-0">
                   <SheetTitle className="text-white truncate">
-                    {contact.name || 'Unknown'}
+                    {contact.name || t('contacts.detail.unknown')}
                   </SheetTitle>
                   <SheetDescription className="text-slate-400 text-xs mt-0.5">
-                    Contact details
+                    {t('contacts.detail.subtitle')}
                   </SheetDescription>
                   <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-slate-400">
                     <button
                       onClick={copyPhone}
-                      className="flex items-center gap-1 hover:text-primary transition-colors cursor-pointer"
+                      title={t('contacts.detail.copyPhone')}
+                      className="flex items-center gap-1 whitespace-nowrap hover:text-primary transition-colors cursor-pointer"
                     >
                       <Phone className="size-3" />
-                      {contact.phone}
+                      {formatPhone(contact.phone)}
                       {copiedPhone ? (
                         <Check className="size-3 text-primary" />
                       ) : (
@@ -528,8 +536,8 @@ export function ContactDetailView({
                       )}
                     </button>
                     {contact.email && (
-                      <span className="flex items-center gap-1">
-                        <Mail className="size-3" />
+                      <span className="flex min-w-0 items-center gap-1 break-all">
+                        <Mail className="size-3 shrink-0" />
                         {contact.email}
                       </span>
                     )}
@@ -550,13 +558,13 @@ export function ContactDetailView({
                 contact left unassigned, or an automation's "send to
                 lead pool" step. */}
             {!contact.owner_id && (
-              <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2">
+              <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2">
                 <p className="text-xs text-amber-300">
-                  This lead hasn&apos;t been claimed yet.
+                  {t('contacts.detail.unclaimedNotice')}
                 </p>
                 <GatedButton
                   canAct={canEdit}
-                  gateReason="claim leads"
+                  gateReason={t('contacts.detail.gateClaim')}
                   onClick={claimLead}
                   disabled={claiming}
                   size="sm"
@@ -567,49 +575,49 @@ export function ContactDetailView({
                   ) : (
                     <UserPlus className="size-3.5" />
                   )}
-                  Claim lead
+                  {t('contacts.detail.claimLead')}
                 </GatedButton>
               </div>
             )}
 
             {/* Tabs */}
             <Tabs defaultValue="details" className="flex-1 flex flex-col min-h-0">
-              <TabsList className="bg-slate-800/50 border-b border-slate-700 mx-4 mt-3">
+              <TabsList className="bg-slate-800/50 border-b border-slate-700 mx-4 mt-3 max-w-[calc(100%-2rem)] justify-start overflow-x-auto">
                 <TabsTrigger
                   value="details"
                   className="data-active:bg-slate-800 data-active:text-primary text-slate-400"
                 >
-                  Details
+                  {t('contacts.detail.tabDetails')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="tags"
                   className="data-active:bg-slate-800 data-active:text-primary text-slate-400"
                 >
-                  Tags
+                  {t('contacts.detail.tabTags')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="notes"
                   className="data-active:bg-slate-800 data-active:text-primary text-slate-400"
                 >
-                  Notes
+                  {t('contacts.detail.tabNotes')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="tasks"
                   className="data-active:bg-slate-800 data-active:text-primary text-slate-400"
                 >
-                  Tasks
+                  {t('contacts.detail.tabTasks')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="custom"
                   className="data-active:bg-slate-800 data-active:text-primary text-slate-400"
                 >
-                  Custom Fields
+                  {t('contacts.detail.tabCustom')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="deals"
                   className="data-active:bg-slate-800 data-active:text-primary text-slate-400"
                 >
-                  Deals
+                  {t('contacts.detail.tabDeals')}
                 </TabsTrigger>
               </TabsList>
 
@@ -617,7 +625,7 @@ export function ContactDetailView({
               <TabsContent value="details" className="flex-1 overflow-y-auto px-4 py-3">
                 <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <Label className="text-slate-400 text-xs">Name</Label>
+                    <Label className="text-slate-400 text-xs">{t('contacts.detail.name')}</Label>
                     <Input
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
@@ -626,16 +634,17 @@ export function ContactDetailView({
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-slate-400 text-xs">
-                      Phone <span className="text-red-400">*</span>
+                      {t('contacts.detail.phone')} <span className="text-red-400">*</span>
                     </Label>
                     <Input
                       value={editPhone}
+                      inputMode="tel"
                       onChange={(e) => setEditPhone(e.target.value)}
                       className="bg-slate-800 border-slate-700 text-white h-8 text-sm"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-slate-400 text-xs">Email</Label>
+                    <Label className="text-slate-400 text-xs">{t('contacts.detail.email')}</Label>
                     <Input
                       value={editEmail}
                       onChange={(e) => setEditEmail(e.target.value)}
@@ -643,7 +652,7 @@ export function ContactDetailView({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-slate-400 text-xs">Company</Label>
+                    <Label className="text-slate-400 text-xs">{t('contacts.detail.company')}</Label>
                     <Input
                       value={editCompany}
                       onChange={(e) => setEditCompany(e.target.value)}
@@ -652,27 +661,27 @@ export function ContactDetailView({
                   </div>
                   {canManageMembers && (
                     <div className="space-y-1.5">
-                      <Label className="text-slate-400 text-xs">Owner</Label>
+                      <Label className="text-slate-400 text-xs">{t('contacts.detail.owner')}</Label>
                       <select
                         value={editOwnerId}
                         onChange={(e) => setEditOwnerId(e.target.value)}
                         className="h-8 w-full rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-sm text-white outline-none focus:border-primary"
                       >
-                        <option value="">Unassigned (visible to everyone)</option>
+                        <option value="">{t('contacts.detail.ownerUnassigned')}</option>
                         {members.map((m) => (
                           <option key={m.id} value={m.id}>
-                            {m.full_name || 'Unnamed'}
+                            {m.full_name || t('contacts.detail.unnamed')}
                           </option>
                         ))}
                       </select>
                       <p className="text-[11px] text-slate-500">
-                        Which vendor this lead belongs to. Only admins can change this.
+                        {t('contacts.detail.ownerHint')}
                       </p>
                     </div>
                   )}
                   <GatedButton
                     canAct={canEdit}
-                    gateReason="edit contacts"
+                    gateReason={t('contacts.detail.gateEdit')}
                     onClick={saveDetails}
                     disabled={savingDetails}
                     wrapperClassName="w-full"
@@ -684,7 +693,7 @@ export function ContactDetailView({
                     ) : (
                       <Save className="size-3.5" />
                     )}
-                    Save Changes
+                    {t('contacts.detail.saveChanges')}
                   </GatedButton>
                 </div>
               </TabsContent>
@@ -693,11 +702,11 @@ export function ContactDetailView({
               <TabsContent value="tags" className="flex-1 overflow-y-auto px-4 py-3">
                 <div className="space-y-3">
                   <p className="text-xs text-slate-400">
-                    Click a tag to add or remove it from this contact.
+                    {t('contacts.detail.tagsHint')}
                   </p>
                   {allTags.length === 0 ? (
                     <p className="text-sm text-slate-500">
-                      No tags available. Create tags in Settings.
+                      {t('contacts.detail.noTags')}
                     </p>
                   ) : (
                     <div className="flex flex-wrap gap-2">
@@ -734,7 +743,7 @@ export function ContactDetailView({
                   <Textarea
                     value={newNote}
                     onChange={(e) => setNewNote(e.target.value)}
-                    placeholder="Write a note..."
+                    placeholder={t('contacts.detail.notePlaceholder')}
                     className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 min-h-[60px] text-sm resize-none"
                   />
                   <Button
@@ -748,7 +757,7 @@ export function ContactDetailView({
                     ) : (
                       <Plus className="size-3.5" />
                     )}
-                    Add Note
+                    {t('contacts.detail.addNote')}
                   </Button>
                 </div>
 
@@ -759,7 +768,7 @@ export function ContactDetailView({
                     </div>
                   ) : notes.length === 0 ? (
                     <p className="text-sm text-slate-500 text-center py-8">
-                      No notes yet.
+                      {t('contacts.detail.noNotes')}
                     </p>
                   ) : (
                     notes.map((note) => (
@@ -768,24 +777,20 @@ export function ContactDetailView({
                         className="rounded-lg bg-slate-800/50 border border-slate-700/50 p-3 group"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm text-slate-300 whitespace-pre-wrap flex-1">
+                          <p className="text-sm text-slate-300 whitespace-pre-wrap break-words min-w-0 flex-1">
                             {note.note_text}
                           </p>
                           <button
                             onClick={() => deleteNote(note.id)}
-                            className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-red-400 transition-all cursor-pointer shrink-0"
+                            aria-label={t('contacts.detail.deleteNote')}
+                            title={t('contacts.detail.deleteNote')}
+                            className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-slate-500 hover:text-red-400 transition-all cursor-pointer shrink-0"
                           >
                             <Trash2 className="size-3.5" />
                           </button>
                         </div>
                         <p className="text-xs text-slate-500 mt-1.5">
-                          {new Date(note.created_at).toLocaleDateString('en-US', {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                          {formatDateTime(note.created_at)}
                         </p>
                       </div>
                     ))
@@ -798,13 +803,13 @@ export function ContactDetailView({
                 <div className="mb-3">
                   <GatedButton
                     canAct={canEdit}
-                    gateReason="create tasks"
+                    gateReason={t('contacts.detail.gateCreateTasks')}
                     onClick={() => setTaskFormOpen(true)}
                     size="sm"
                     className="bg-primary hover:bg-primary/90 text-primary-foreground"
                   >
                     <Plus className="size-3.5" />
-                    Nova tarefa
+                    {t('contacts.detail.newTask')}
                   </GatedButton>
                 </div>
 
@@ -815,7 +820,7 @@ export function ContactDetailView({
                     </div>
                   ) : tasks.length === 0 ? (
                     <p className="text-sm text-slate-500 text-center py-8">
-                      Nenhuma tarefa ainda.
+                      {t('contacts.detail.noTasks')}
                     </p>
                   ) : (
                     tasks.map((task) => (
@@ -825,6 +830,7 @@ export function ContactDetailView({
                       >
                         <button
                           onClick={() => toggleTask(task)}
+                          aria-label={t('contacts.detail.toggleTask')}
                           className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                             task.completed_at
                               ? 'border-primary bg-primary text-primary-foreground'
@@ -844,7 +850,7 @@ export function ContactDetailView({
                         })()}
                         <div className="flex-1 min-w-0">
                           <p
-                            className={`text-sm whitespace-pre-wrap ${
+                            className={`text-sm whitespace-pre-wrap break-words ${
                               task.completed_at ? 'text-slate-500 line-through' : 'text-slate-300'
                             }`}
                           >
@@ -861,14 +867,16 @@ export function ContactDetailView({
                               }`}
                             >
                               {task.completed_at
-                                ? new Date(task.due_at).toLocaleDateString('pt-BR')
+                                ? formatDate(task.due_at)
                                 : formatDue(task.due_at)}
                             </p>
                           )}
                         </div>
                         <button
                           onClick={() => deleteTask(task.id)}
-                          className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-red-400 transition-all cursor-pointer shrink-0"
+                          aria-label={t('contacts.detail.deleteTask')}
+                          title={t('contacts.detail.deleteTask')}
+                          className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 text-slate-500 hover:text-red-400 transition-all cursor-pointer shrink-0"
                         >
                           <Trash2 className="size-3.5" />
                         </button>
@@ -886,7 +894,7 @@ export function ContactDetailView({
                   </div>
                 ) : customFields.length === 0 ? (
                   <p className="text-sm text-slate-500 text-center py-8">
-                    No custom fields defined. Create them in Settings.
+                    {t('contacts.detail.noCustomFields')}
                   </p>
                 ) : (
                   <div className="space-y-3">
@@ -903,7 +911,9 @@ export function ContactDetailView({
                               [field.id]: e.target.value,
                             }))
                           }
-                          placeholder={`Enter ${field.field_name}...`}
+                          placeholder={t('contacts.detail.customPlaceholder', {
+                            name: field.field_name,
+                          })}
                           className="bg-slate-800 border-slate-700 text-white h-8 text-sm placeholder:text-slate-500"
                         />
                       </div>
@@ -919,7 +929,7 @@ export function ContactDetailView({
                       ) : (
                         <Save className="size-3.5" />
                       )}
-                      Save Custom Fields
+                      {t('contacts.detail.saveCustomFields')}
                     </Button>
                   </div>
                 )}
@@ -932,7 +942,7 @@ export function ContactDetailView({
                     <Loader2 className="size-5 animate-spin text-primary" />
                   </div>
                 ) : deals.length === 0 ? (
-                  <p className="text-xs text-slate-500">No deals yet</p>
+                  <p className="text-xs text-slate-500">{t('contacts.detail.noDeals')}</p>
                 ) : (
                   <div className="space-y-2">
                     {deals.map((deal) => (
@@ -941,7 +951,7 @@ export function ContactDetailView({
                         className="rounded-lg border border-slate-700 bg-slate-800/50 p-3"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-medium text-white">
+                          <p className="min-w-0 text-sm font-medium break-words text-white">
                             {deal.title}
                           </p>
                           {deal.stage && (
@@ -958,7 +968,7 @@ export function ContactDetailView({
                         </div>
                         <div className="mt-1.5 flex items-center justify-between text-xs text-slate-400">
                           <span className="flex items-center gap-1">
-                            <DollarSign className="size-3" />
+                            {!IS_VELAR && <DollarSign className="size-3" />}
                             {formatCurrency(
                               deal.value ?? 0,
                               deal.currency || defaultCurrency,
@@ -972,7 +982,11 @@ export function ContactDetailView({
                                   : 'text-red-400'
                               }
                             >
-                              {deal.status}
+                              {deal.status === 'won'
+                                ? t('contacts.detail.statusWon')
+                                : deal.status === 'lost'
+                                  ? t('contacts.detail.statusLost')
+                                  : deal.status}
                             </span>
                           )}
                         </div>

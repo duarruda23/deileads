@@ -46,16 +46,30 @@ import {
   Mail,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
+import { formatPhone, parseDecimal } from '@/lib/format';
+import { IS_VELAR } from '@/lib/brand';
 
-const SOURCE_LABELS: Record<string, string> = {
-  whatsapp: 'WhatsApp',
-  instagram: 'Instagram',
-  site_form: 'Site Form',
-  meta_leadgen: 'Meta Lead Ads',
-  hotmart: 'Hotmart',
-  manual: 'Manual',
-  import: 'Imported',
-};
+// Rótulos das origens do lead. Função (e não constante) para traduzir no render.
+function sourceLabels(t: (key: DictKey) => string): Record<string, string> {
+  return {
+    whatsapp: 'WhatsApp',
+    instagram: 'Instagram',
+    site_form: t('pipelines.source.site_form'),
+    meta_leadgen: 'Meta Lead Ads',
+    hotmart: 'Hotmart',
+    manual: t('pipelines.source.manual'),
+    import: t('pipelines.source.import'),
+  };
+}
+
+// Valor vindo do banco (number) para o campo de texto, no formato do usuário
+// (1490.5 → "1490,5" na Velar). Sem separador de milhar, para editar fácil.
+function valueToInput(v: number | null | undefined): string {
+  if (v === null || v === undefined) return '';
+  return IS_VELAR ? String(v).replace('.', ',') : String(v);
+}
 
 // utm_ref's shape varies by source (Hotmart's {src, sck, xcod} vs. the
 // site form's utm_source/utm_medium/utm_campaign) — render whatever
@@ -96,6 +110,7 @@ export function DealForm({
   // a future entry point) gets a disabled button + tooltip instead of
   // a write that RLS silently drops.
   const canEdit = useCan('send-messages');
+  const { t } = useTranslations();
 
   const [title, setTitle] = useState('');
   const [value, setValue] = useState('');
@@ -148,7 +163,7 @@ export function DealForm({
     setContactSearch('');
     if (deal) {
       setTitle(deal.title);
-      setValue(String(deal.value ?? ''));
+      setValue(valueToInput(deal.value));
       setCurrency(deal.currency || defaultCurrency);
       // contact_id is nullable when the contact has been deleted
       // (migration 004: ON DELETE SET NULL). "" means "no selection".
@@ -211,7 +226,7 @@ export function DealForm({
         : query);
       if (cancelled) return;
       if (error) {
-        toast.error('Falha ao buscar contatos');
+        toast.error(t('pipelines.deal.toastSearchContactsFailed'));
         return;
       }
       setContacts((data ?? []) as Contact[]);
@@ -220,7 +235,7 @@ export function DealForm({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, contactSearch, supabase]);
+  }, [open, contactSearch, supabase, t]);
 
   useEffect(() => {
     if (
@@ -329,13 +344,13 @@ export function DealForm({
         .eq('contact_id', contactId)
         .eq('tag_id', tagId);
       if (!error) setContactTagIds((prev) => prev.filter((id) => id !== tagId));
-      else toast.error('Failed to remove tag');
+      else toast.error(t('pipelines.deal.toastRemoveTagFailed'));
     } else {
       const { error } = await supabase
         .from('contact_tags')
         .insert({ contact_id: contactId, tag_id: tagId });
       if (!error) setContactTagIds((prev) => [...prev, tagId]);
-      else toast.error('Failed to add tag');
+      else toast.error(t('pipelines.deal.toastAddTagFailed'));
     }
     setSavingTags(false);
   }
@@ -347,14 +362,14 @@ export function DealForm({
       !stageId ||
       !availableStages.some((stage) => stage.id === stageId)
     ) {
-      toast.error('Title, contact, and stage are required');
+      toast.error(t('pipelines.deal.toastRequired'));
       return;
     }
     setSaving(true);
 
     const payload = {
       title: title.trim(),
-      value: parseFloat(value) || 0,
+      value: parseDecimal(value) ?? 0,
       currency,
       contact_id: contactId,
       pipeline_id: selectedPipelineId,
@@ -376,8 +391,8 @@ export function DealForm({
       if (error || !updated || updated.length === 0) {
         toast.error(
           error
-            ? 'Failed to save deal'
-            : "You don't have permission to edit this deal"
+            ? t('pipelines.deal.toastSaveFailed')
+            : t('pipelines.deal.toastNoEditPermission')
         );
         setSaving(false);
         return;
@@ -400,12 +415,12 @@ export function DealForm({
       } = await supabase.auth.getSession();
       const user = session?.user;
       if (!user) {
-        toast.error('Not signed in');
+        toast.error(t('pipelines.deal.toastNotSignedIn'));
         setSaving(false);
         return;
       }
       if (!accountId) {
-        toast.error('Your profile is not linked to an account.');
+        toast.error(t('pipelines.deal.toastNoAccount'));
         setSaving(false);
         return;
       }
@@ -420,7 +435,7 @@ export function DealForm({
         .select('id')
         .single();
       if (error || !created) {
-        toast.error('Failed to create deal');
+        toast.error(t('pipelines.deal.toastCreateFailed'));
         setSaving(false);
         return;
       }
@@ -434,7 +449,9 @@ export function DealForm({
     }
 
     setSaving(false);
-    toast.success(deal ? 'Deal updated' : 'Deal created');
+    toast.success(
+      deal ? t('pipelines.deal.toastUpdated') : t('pipelines.deal.toastCreated')
+    );
     onOpenChange(false);
     onSaved();
   }
@@ -451,17 +468,17 @@ export function DealForm({
     if (error || !updated || updated.length === 0) {
       toast.error(
         error
-          ? 'Failed to update deal status'
-          : "You don't have permission to update this deal"
+          ? t('pipelines.deal.toastStatusFailed')
+          : t('pipelines.deal.toastNoStatusPermission')
       );
       return;
     }
     toast.success(
       status === 'won'
-        ? 'Marked as won'
+        ? t('pipelines.deal.toastMarkedWon')
         : status === 'lost'
-          ? 'Marked as lost'
-          : 'Deal reopened'
+          ? t('pipelines.deal.toastMarkedLost')
+          : t('pipelines.deal.toastReopened')
     );
     onOpenChange(false);
     onSaved();
@@ -482,7 +499,7 @@ export function DealForm({
       : null;
     if (targetPipelineId && !targetStageId) {
       setClaiming(false);
-      toast.error('Esse funil não tem etapas');
+      toast.error(t('pipelines.deal.toastNoStages'));
       return;
     }
     const { data, error } = await supabase
@@ -500,7 +517,7 @@ export function DealForm({
       .select('id');
     setClaiming(false);
     if (error || !data?.length) {
-      toast.error('Não foi possível assumir o negócio');
+      toast.error(t('pipelines.deal.toastClaimFailed'));
       return;
     }
     if (targetPipelineId && targetStageId) {
@@ -511,13 +528,13 @@ export function DealForm({
         stageId: targetStageId,
         event: 'moved',
       });
-      toast.success('Negócio assumido e movido para o seu funil');
+      toast.success(t('pipelines.deal.toastClaimedMoved'));
       onOpenChange(false);
       onSaved();
       return;
     }
     setAssignedTo(profile.id);
-    toast.success('Negócio assumido');
+    toast.success(t('pipelines.deal.toastClaimed'));
     onSaved();
   }
 
@@ -527,10 +544,10 @@ export function DealForm({
     const { error } = await supabase.from('deals').delete().eq('id', deal.id);
     setDeleting(false);
     if (error) {
-      toast.error('Failed to delete deal');
+      toast.error(t('pipelines.deal.toastDeleteFailed'));
       return;
     }
-    toast.success('Deal deleted');
+    toast.success(t('pipelines.deal.toastDeleted'));
     setConfirmDelete(false);
     onOpenChange(false);
     onSaved();
@@ -546,27 +563,27 @@ export function DealForm({
         <div className="flex h-full flex-col">
           <SheetHeader className="border-b border-slate-700/50 p-4">
             <SheetTitle className="text-white">
-              {deal ? 'Edit Deal' : 'New Deal'}
+              {deal ? t('pipelines.deal.editTitle') : t('pipelines.deal.newTitle')}
             </SheetTitle>
           </SheetHeader>
 
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
             <div className="grid gap-2">
-              <Label className="text-slate-300">Title</Label>
+              <Label className="text-slate-300">{t('pipelines.deal.title')}</Label>
               <Input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Deal title"
+                placeholder={t('pipelines.deal.titlePlaceholder')}
                 className="border-slate-700 bg-slate-800 text-white"
               />
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-slate-300">Contact</Label>
+              <Label className="text-slate-300">{t('pipelines.deal.contact')}</Label>
               <Input
                 value={contactSearch}
                 onChange={(e) => setContactSearch(e.target.value)}
-                placeholder="Buscar contato por nome ou telefone"
+                placeholder={t('pipelines.deal.contactSearchPlaceholder')}
                 className="border-slate-700 bg-slate-800 text-white"
               />
               <select
@@ -574,13 +591,15 @@ export function DealForm({
                 onChange={(e) => setContactId(e.target.value)}
                 className="focus:border-primary focus:ring-primary h-9 w-full rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-sm text-white outline-none focus:ring-1"
               >
-                <option value="">Select a contact</option>
+                <option value="">{t('pipelines.deal.selectContact')}</option>
                 {contactId && !contacts.some((c) => c.id === contactId) && (
-                  <option value={contactId}>Contato selecionado</option>
+                  <option value={contactId}>
+                    {t('pipelines.deal.selectedContact')}
+                  </option>
                 )}
                 {contacts.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name || c.phone}
+                    {c.name || formatPhone(c.phone)}
                   </option>
                 ))}
               </select>
@@ -589,12 +608,12 @@ export function DealForm({
                 <div className="flex items-center gap-1 rounded-lg border border-slate-700/60 bg-slate-800/50 px-2 py-1.5">
                   <Phone className="h-3.5 w-3.5 shrink-0 text-slate-500" />
                   <span className="flex-1 truncate text-sm text-white select-all">
-                    {selectedContact.phone}
+                    {formatPhone(selectedContact.phone)}
                   </span>
                   <button
                     type="button"
                     onClick={handleCopyPhone}
-                    title="Copiar telefone"
+                    title={t('pipelines.deal.copyPhone')}
                     className="rounded p-1 text-slate-400 hover:bg-slate-700 hover:text-white"
                   >
                     {phoneCopied ? (
@@ -607,7 +626,7 @@ export function DealForm({
                     href={`https://wa.me/${normalizePhone(selectedContact.phone)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title="Abrir no WhatsApp"
+                    title={t('pipelines.deal.openWhatsApp')}
                     className="rounded p-1 text-slate-400 hover:bg-slate-700 hover:text-green-400"
                   >
                     <MessageSquare className="h-3.5 w-3.5" />
@@ -627,7 +646,7 @@ export function DealForm({
                   className="bg-primary/10 text-primary hover:bg-primary/20 mt-1 inline-flex items-center gap-1.5 self-start rounded-md px-2 py-1 text-xs"
                 >
                   <MessageSquare className="h-3 w-3" />
-                  Link to Conversation
+                  {t('pipelines.deal.linkToConversation')}
                 </Link>
               )}
             </div>
@@ -636,16 +655,16 @@ export function DealForm({
               <div className="grid gap-2">
                 <Label className="flex items-center gap-1.5 text-slate-300">
                   <TagsIcon className="h-3.5 w-3.5" />
-                  Tags
+                  {t('pipelines.deal.tags')}
                 </Label>
                 {allTags.length === 0 ? (
                   <p className="text-xs text-slate-500">
-                    No tags yet —{' '}
+                    {t('pipelines.deal.noTagsYet')}{' '}
                     <Link
                       href="/settings?tab=tags"
                       className="text-primary hover:underline"
                     >
-                      create some in Settings
+                      {t('pipelines.deal.createTagsInSettings')}
                     </Link>
                     .
                   </p>
@@ -681,20 +700,28 @@ export function DealForm({
 
             <div className="grid grid-cols-[1fr_110px] gap-3">
               <div className="grid gap-2">
-                <Label className="text-slate-300">Value</Label>
+                <Label className="text-slate-300">{t('pipelines.deal.value')}</Label>
                 <div className="relative">
-                  <DollarSign className="absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                  {IS_VELAR ? (
+                    <span className="absolute top-1/2 left-2 -translate-y-1/2 text-xs text-slate-500">
+                      {CURRENCIES.find((c) => c.code === currency)?.symbol ??
+                        currency}
+                    </span>
+                  ) : (
+                    <DollarSign className="absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                  )}
                   <Input
-                    type="number"
+                    type="text"
+                    inputMode="decimal"
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
-                    placeholder="0"
-                    className="border-slate-700 bg-slate-800 pl-7 text-white"
+                    placeholder={IS_VELAR ? '0,00' : '0'}
+                    className={`border-slate-700 bg-slate-800 text-white ${IS_VELAR ? 'pl-9' : 'pl-7'}`}
                   />
                 </div>
               </div>
               <div className="grid gap-2">
-                <Label className="text-slate-300">Currency</Label>
+                <Label className="text-slate-300">{t('pipelines.deal.currency')}</Label>
                 <select
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
@@ -710,7 +737,9 @@ export function DealForm({
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-slate-300">Expected Close Date</Label>
+              <Label className="text-slate-300">
+                {t('pipelines.deal.expectedCloseDate')}
+              </Label>
               <Input
                 type="date"
                 value={expectedCloseDate}
@@ -720,7 +749,7 @@ export function DealForm({
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-slate-300">Funil</Label>
+              <Label className="text-slate-300">{t('pipelines.deal.pipeline')}</Label>
               <select
                 value={selectedPipelineId}
                 onChange={(e) => {
@@ -743,7 +772,7 @@ export function DealForm({
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-slate-300">Stage</Label>
+              <Label className="text-slate-300">{t('pipelines.deal.stage')}</Label>
               <select
                 value={stageId}
                 onChange={(e) => setStageId(e.target.value)}
@@ -758,7 +787,7 @@ export function DealForm({
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-slate-300">Assigned To</Label>
+              <Label className="text-slate-300">{t('pipelines.deal.assignedTo')}</Label>
               {deal && canEdit && profile?.id && assignedTo !== profile.id && (
                 <Button
                   type="button"
@@ -770,7 +799,7 @@ export function DealForm({
                   {claiming ? (
                     <Loader2 className="size-4 animate-spin" />
                   ) : (
-                    'Assumir'
+                    t('pipelines.deal.claim')
                   )}
                 </Button>
               )}
@@ -779,7 +808,7 @@ export function DealForm({
                 onChange={(e) => setAssignedTo(e.target.value)}
                 className="focus:border-primary h-9 w-full rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-sm text-white outline-none"
               >
-                <option value="">Unassigned</option>
+                <option value="">{t('pipelines.deal.unassigned')}</option>
                 {profiles.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.full_name || p.email}
@@ -789,11 +818,11 @@ export function DealForm({
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-slate-300">Notes</Label>
+              <Label className="text-slate-300">{t('pipelines.deal.notes')}</Label>
               <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Add notes..."
+                placeholder={t('pipelines.deal.notesPlaceholder')}
                 className="min-h-[100px] border-slate-700 bg-slate-800 text-white"
               />
             </div>
@@ -801,7 +830,11 @@ export function DealForm({
             {deal && deal.contact_id && (
               <DealTasksSection
                 contactId={deal.contact_id}
-                contactLabel={deal.contact?.name || deal.contact?.phone || deal.title}
+                contactLabel={
+                  deal.contact?.name ||
+                  (deal.contact?.phone ? formatPhone(deal.contact.phone) : '') ||
+                  deal.title
+                }
                 dealId={deal.id}
                 assignedTo={deal.assigned_to}
                 canEdit={canEdit}
@@ -812,9 +845,9 @@ export function DealForm({
             {deal && (
               <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-900/50 p-3">
                 <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
-                  Status
+                  {t('pipelines.deal.status')}
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
                     onClick={() => handleStatusChange('won')}
@@ -826,7 +859,7 @@ export function DealForm({
                     ) : (
                       <>
                         <Check className="mr-1 h-4 w-4" />
-                        Mark as Won
+                        {t('pipelines.deal.markWon')}
                       </>
                     )}
                   </Button>
@@ -841,7 +874,7 @@ export function DealForm({
                     ) : (
                       <>
                         <X className="mr-1 h-4 w-4" />
-                        Mark as Lost
+                        {t('pipelines.deal.markLost')}
                       </>
                     )}
                   </Button>
@@ -854,7 +887,7 @@ export function DealForm({
                     disabled={!!statusAction}
                     className="w-full text-slate-400 hover:text-white"
                   >
-                    Reopen deal
+                    {t('pipelines.deal.reopen')}
                   </Button>
                 )}
               </div>
@@ -867,20 +900,22 @@ export function DealForm({
                 <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-900/50 p-3">
                   <p className="flex items-center gap-1.5 text-xs font-medium tracking-wider text-slate-400 uppercase">
                     <Radar className="h-3.5 w-3.5" />
-                    Tracking
+                    {t('pipelines.deal.tracking')}
                   </p>
                   <dl className="space-y-1.5 text-sm">
                     {deal.source && (
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-slate-500">Source</dt>
+                        <dt className="text-slate-500">{t('pipelines.deal.source')}</dt>
                         <dd className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-xs font-medium">
-                          {SOURCE_LABELS[deal.source] ?? deal.source}
+                          {sourceLabels(t)[deal.source] ?? deal.source}
                         </dd>
                       </div>
                     )}
                     {deal.external_ref && (
                       <div className="flex items-center justify-between gap-2">
-                        <dt className="text-slate-500">Reference ID</dt>
+                        <dt className="text-slate-500">
+                          {t('pipelines.deal.referenceId')}
+                        </dt>
                         <dd className="font-mono text-xs break-all text-slate-300">
                           {deal.external_ref}
                         </dd>
@@ -909,24 +944,32 @@ export function DealForm({
                 onClick={() => onOpenChange(false)}
                 className="flex-1 border-slate-700 bg-transparent text-slate-300 hover:bg-slate-800"
               >
-                Cancel
+                {t('pipelines.deal.cancel')}
               </Button>
               <GatedButton
                 canAct={canEdit}
-                gateReason={deal ? 'edit deals' : 'create deals'}
+                gateReason={
+                  deal
+                    ? t('pipelines.gateEditDeals')
+                    : t('pipelines.gateCreateDeals')
+                }
                 onClick={handleSave}
                 disabled={saving || !title.trim() || !contactId || !stageId}
                 wrapperClassName="flex-1"
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
-                {saving ? 'Saving...' : deal ? 'Save Changes' : 'Create Deal'}
+                {saving
+                  ? t('pipelines.deal.saving')
+                  : deal
+                    ? t('pipelines.deal.saveChanges')
+                    : t('pipelines.deal.create')}
               </GatedButton>
             </div>
 
             {deal &&
               (confirmDelete ? (
                 <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs">
-                  <span className="text-red-300">Delete this deal?</span>
+                  <span className="text-red-300">{t('pipelines.deal.confirmDelete')}</span>
                   <div className="flex gap-1">
                     <button
                       type="button"
@@ -934,7 +977,7 @@ export function DealForm({
                       disabled={deleting}
                       className="rounded px-2 py-1 text-slate-300 hover:bg-slate-800"
                     >
-                      Cancel
+                      {t('pipelines.deal.cancel')}
                     </button>
                     <button
                       type="button"
@@ -942,7 +985,9 @@ export function DealForm({
                       disabled={deleting}
                       className="rounded bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-700 disabled:opacity-50"
                     >
-                      {deleting ? 'Deleting...' : 'Confirm'}
+                      {deleting
+                        ? t('pipelines.deal.deleting')
+                        : t('pipelines.deal.confirm')}
                     </button>
                   </div>
                 </div>
@@ -953,7 +998,7 @@ export function DealForm({
                   className="mt-3 flex w-full items-center justify-center gap-1 text-xs text-red-400 hover:text-red-300"
                 >
                   <Trash2 className="h-3 w-3" />
-                  Delete Deal
+                  {t('pipelines.deal.delete')}
                 </button>
               ))}
           </div>

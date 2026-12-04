@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { tStatic as t } from '@/lib/i18n/t';
 
 /**
  * "Redefinir senha" for someone else — a gestor for a vendor
@@ -48,17 +49,17 @@ export function PasswordResetDialog({
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(payload.error || 'Não foi possível redefinir a senha');
+        toast.error(payload.error || t('auth.resetDialog.failed'));
         return;
       }
       if (mode === 'link' && payload.link) {
         setLink(payload.link);
       } else {
-        toast.success('E-mail de redefinição enviado');
+        toast.success(t('auth.resetDialog.emailSent'));
         onOpenChange(false);
       }
     } catch {
-      toast.error('Não foi possível falar com o servidor');
+      toast.error(t('auth.resetDialog.serverError'));
     } finally {
       setBusy(null);
     }
@@ -68,9 +69,9 @@ export function PasswordResetDialog({
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      toast.success('Link copiado');
+      toast.success(t('auth.resetDialog.copied'));
     } catch {
-      toast.error('Não foi possível copiar — selecione o link e copie');
+      toast.error(t('auth.resetDialog.copyFailed'));
     }
   }
 
@@ -80,20 +81,19 @@ export function PasswordResetDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-white">
             <KeyRound className="text-primary size-4" />
-            Redefinir senha
+            {t('auth.resetDialog.title')}
           </DialogTitle>
           <DialogDescription className="text-slate-400">
-            {targetName} vai escolher uma senha nova ao abrir o link. O link
-            vale por 1 hora e só pode ser usado uma vez.
+            {t('auth.resetDialog.description', { name: targetName })}
           </DialogDescription>
         </DialogHeader>
 
         {link ? (
           <div className="space-y-2">
             <p className="text-sm text-slate-300">
-              Mande este link pra {targetName} (pelo WhatsApp, por exemplo):
+              {t('auth.resetDialog.sendLink', { name: targetName })}
             </p>
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <Input
                 readOnly
                 value={link}
@@ -105,7 +105,7 @@ export function PasswordResetDialog({
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 <Copy className="size-4" />
-                Copiar
+                {t('auth.resetDialog.copy')}
               </Button>
             </div>
           </div>
@@ -121,7 +121,7 @@ export function PasswordResetDialog({
               ) : (
                 <Link2 className="size-4" />
               )}
-              Gerar link
+              {t('auth.resetDialog.generateLink')}
             </Button>
             <Button
               variant="outline"
@@ -134,7 +134,7 @@ export function PasswordResetDialog({
               ) : (
                 <Mail className="size-4" />
               )}
-              Enviar por e-mail
+              {t('auth.resetDialog.sendEmail')}
             </Button>
           </div>
         )}

@@ -3,6 +3,8 @@
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Message } from "@/types";
+import { useTranslations } from "@/hooks/use-translations";
+import { tStatic } from "@/lib/i18n/t";
 
 interface ReplyQuoteProps {
   /** Sender label of the quoted message: "You" for our own messages,
@@ -21,6 +23,7 @@ export function ReplyQuote({
   preview,
   onDismiss,
 }: ReplyQuoteProps) {
+  const { t } = useTranslations();
   const isChip = !!onDismiss;
   return (
     <div
@@ -50,7 +53,7 @@ export function ReplyQuote({
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="Cancel reply"
+          aria-label={t("inbox.reply.cancel")}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-700 hover:text-white"
         >
           <X className="h-3.5 w-3.5" />
@@ -65,18 +68,18 @@ export function buildReplyPreview(message: Message): string {
   if (message.content_text) return message.content_text;
   switch (message.content_type) {
     case "image":
-      return "[Image]";
+      return tStatic("inbox.preview.image");
     case "video":
-      return "[Video]";
+      return tStatic("inbox.preview.video");
     case "audio":
-      return "[Audio]";
+      return tStatic("inbox.preview.audio");
     case "document":
-      return "[Document]";
+      return tStatic("inbox.preview.document");
     case "location":
-      return "[Location]";
+      return tStatic("inbox.preview.location");
     case "template":
-      return "[Template]";
+      return tStatic("inbox.preview.template");
     default:
-      return "[Message]";
+      return tStatic("inbox.preview.message");
   }
 }

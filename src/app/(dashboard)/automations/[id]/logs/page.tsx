@@ -19,7 +19,15 @@ import type {
 } from "@/types"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { formatRelative } from "@/lib/automations/trigger-meta"
+import {
+  formatRelative,
+  logStatusLabel,
+  stepTypeLabel,
+  triggerMeta,
+} from "@/lib/automations/trigger-meta"
+import { useTranslations } from "@/hooks/use-translations"
+import { useDocumentTitle } from "@/hooks/use-document-title"
+import { formatDateTime, formatPhone } from "@/lib/format"
 
 export default function AutomationLogsPage({
   params,
@@ -28,6 +36,8 @@ export default function AutomationLogsPage({
 }) {
   const { id } = use(params)
   const router = useRouter()
+  const { t } = useTranslations()
+  useDocumentTitle(t("automations.logs.subtitle"))
 
   const [automation, setAutomation] = useState<Automation | null>(null)
   const [logs, setLogs] = useState<AutomationLog[] | null>(null)
@@ -56,18 +66,18 @@ export default function AutomationLogsPage({
         setAutomation(autRes.data as Automation | null)
         setLogs((logRes.data ?? []) as AutomationLog[])
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load logs")
+        setError(err instanceof Error ? err.message : t("automations.logs.loadFailed"))
       }
     }
     load()
-  }, [id])
+  }, [id, t])
 
   if (error) {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-3">
         <p className="text-sm text-red-400">{error}</p>
         <Button variant="outline" onClick={() => router.push("/automations")}>
-          Back
+          {t("automations.logs.back")}
         </Button>
       </div>
     )
@@ -88,21 +98,21 @@ export default function AutomationLogsPage({
           type="button"
           onClick={() => router.push("/automations")}
           className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
-          aria-label="Back"
+          aria-label={t("automations.logs.back")}
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <div>
-          <h1 className="text-2xl font-bold text-white">{automation.name}</h1>
-          <p className="mt-0.5 text-sm text-slate-400">Execution logs</p>
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-bold text-white">{automation.name}</h1>
+          <p className="mt-0.5 text-sm text-slate-400">{t("automations.logs.subtitle")}</p>
         </div>
       </div>
 
       {logs.length === 0 ? (
         <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-900/40">
-          <p className="text-sm text-white">No executions yet</p>
+          <p className="text-sm text-white">{t("automations.logs.emptyTitle")}</p>
           <p className="mt-1 text-xs text-slate-400">
-            Trigger this automation to see runs here.
+            {t("automations.logs.emptyHint")}
           </p>
         </div>
       ) : (
@@ -117,7 +127,7 @@ export default function AutomationLogsPage({
                 <button
                   type="button"
                   onClick={() => setOpenLogId(isOpen ? null : log.id)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left"
+                  className="flex w-full items-center gap-2 px-3 py-3 text-left sm:gap-3 sm:px-4"
                 >
                   {isOpen ? (
                     <ChevronDown className="h-4 w-4 text-slate-500" />
@@ -127,21 +137,31 @@ export default function AutomationLogsPage({
                   <StatusBadge status={log.status} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium text-white">
-                      {log.contact?.name ?? log.contact?.phone ?? "Unknown contact"}
+                      {log.contact?.name ??
+                        (log.contact?.phone ? formatPhone(log.contact.phone) : null) ??
+                        t("automations.logs.unknownContact")}
                     </div>
                     <div className="truncate text-xs text-slate-500">
-                      {log.trigger_event} · {log.steps_executed?.length ?? 0} step
-                      {log.steps_executed?.length === 1 ? "" : "s"}
+                      {triggerMeta(log.trigger_event).label} ·{" "}
+                      {t(
+                        log.steps_executed?.length === 1
+                          ? "automations.logs.stepOne"
+                          : "automations.logs.stepMany",
+                        { n: log.steps_executed?.length ?? 0 },
+                      )}
                     </div>
                   </div>
-                  <div className="text-xs text-slate-500">
+                  <div
+                    className="flex-shrink-0 text-xs text-slate-500"
+                    title={formatDateTime(log.created_at)}
+                  >
                     {formatRelative(log.created_at)}
                   </div>
                 </button>
                 {isOpen && (
                   <div className="border-t border-slate-800 px-4 py-3">
                     {log.error_message && (
-                      <p className="mb-3 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                      <p className="mb-3 break-words rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
                         {log.error_message}
                       </p>
                     )}
@@ -150,7 +170,7 @@ export default function AutomationLogsPage({
                         <StepRow key={i} result={r} />
                       ))}
                       {(log.steps_executed ?? []).length === 0 && (
-                        <li className="text-xs text-slate-500">No steps recorded.</li>
+                        <li className="text-xs text-slate-500">{t("automations.logs.noSteps")}</li>
                       )}
                     </ul>
                   </div>
@@ -174,11 +194,11 @@ function StatusBadge({ status }: { status: AutomationLog["status"] }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
+        "inline-flex flex-shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
         classes,
       )}
     >
-      {status}
+      {logStatusLabel(status)}
     </span>
   )
 }
@@ -196,7 +216,7 @@ function StepRow({ result }: { result: AutomationLogStepResult }) {
       >
         {ok ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
       </span>
-      <span className="text-slate-300">{result.step_type}</span>
+      <span className="flex-shrink-0 text-slate-300">{stepTypeLabel(result.step_type)}</span>
       {result.detail && (
         <span className="truncate text-slate-500">— {result.detail}</span>
       )}

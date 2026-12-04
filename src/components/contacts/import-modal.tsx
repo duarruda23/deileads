@@ -23,6 +23,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Upload, FileText, Loader2, CheckCircle, XCircle, AlertTriangle } from 'lucide-react';
+import { useTranslations } from '@/hooks/use-translations';
+import { formatNumber, formatPhone, parseDecimal } from '@/lib/format';
 
 interface ImportModalProps {
   open: boolean;
@@ -36,15 +38,8 @@ interface ImportModalProps {
 // which column the user maps and the batch options below.
 type FieldKey = 'phone' | 'name' | 'email' | 'company' | 'tags' | 'value' | 'skip';
 
-const FIELD_LABELS: Record<FieldKey, string> = {
-  phone: 'Phone (required)',
-  name: 'Name',
-  email: 'Email',
-  company: 'Company',
-  tags: 'Tags',
-  value: 'Deal Value',
-  skip: "Don't import",
-};
+// Ordem das opções do seletor de coluna; o rótulo vem do dicionário (contacts.import.field.*).
+const FIELD_KEYS: FieldKey[] = ['phone', 'name', 'email', 'company', 'tags', 'value', 'skip'];
 
 interface CsvData {
   headers: string[];
@@ -69,6 +64,11 @@ function parseCSV(text: string): CsvData {
   const lines = text.trim().split(/\r?\n/);
   if (lines.length < 2) return { headers: [], rows: [] };
 
+  // O Excel em português salva CSV com ponto e vírgula. Se o cabeçalho tiver
+  // mais ";" que ",", usa ";" como separador.
+  const countOf = (ch: string) => lines[0].split(ch).length - 1;
+  const delimiter = countOf(';') > countOf(',') ? ';' : ',';
+
   function splitLine(line: string): string[] {
     const values: string[] = [];
     let current = '';
@@ -76,7 +76,7 @@ function parseCSV(text: string): CsvData {
     for (const char of line) {
       if (char === '"') {
         inQuotes = !inQuotes;
-      } else if (char === ',' && !inQuotes) {
+      } else if (char === delimiter && !inQuotes) {
         values.push(current.trim());
         current = '';
       } else {
@@ -128,6 +128,7 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { t } = useTranslations();
 
   const [file, setFile] = useState<File | null>(null);
   const [csvData, setCsvData] = useState<CsvData | null>(null);
@@ -187,7 +188,7 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
     const parsed = parseCSV(text);
 
     if (parsed.headers.length === 0 || parsed.rows.length === 0) {
-      toast.error('No rows found in this file.');
+      toast.error(t('contacts.import.toastNoRows'));
       setCsvData(null);
       setMapping([]);
       return;
@@ -216,7 +217,7 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
         .order('created_at');
       if (cancelled) return;
       if (!pipelineRows || pipelineRows.length === 0) {
-        toast.error('This account has no pipelines configured yet.');
+        toast.error(t('contacts.import.toastNoPipelines'));
         setCreateDeals(false);
         setLoadingPipeline(false);
         return;
@@ -231,7 +232,7 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
     return () => {
       cancelled = true;
     };
-  }, [createDeals, accountId, pipelines.length, supabase]);
+  }, [createDeals, accountId, pipelines.length, supabase, t]);
 
   // Reload stages whenever the selected pipeline changes.
   useEffect(() => {
@@ -267,8 +268,8 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
       .from('tags')
       .select('id, name')
       .eq('account_id', accountId);
-    for (const t of (existing ?? []) as { id: string; name: string }[]) {
-      map.set(t.name.toLowerCase(), t.id);
+    for (const tag of (existing ?? []) as { id: string; name: string }[]) {
+      map.set(tag.name.toLowerCase(), tag.id);
     }
 
     const missing = names.filter((n) => !map.has(n.toLowerCase()));
@@ -285,8 +286,8 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
       // creator — either way, rows referencing these names just won't
       // get tagged; the rest of the import still proceeds.
       if (!error) {
-        for (const t of (created ?? []) as { id: string; name: string }[]) {
-          map.set(t.name.toLowerCase(), t.id);
+        for (const tag of (created ?? []) as { id: string; name: string }[]) {
+          map.set(tag.name.toLowerCase(), tag.id);
         }
       }
     }
@@ -303,9 +304,9 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
         data: { session },
       } = await supabase.auth.getSession();
       const user = session?.user;
-      if (!user) throw new Error('Not authenticated');
-      if (!accountId) throw new Error('Your profile is not linked to an account.');
-      if (createDeals && !stageId) throw new Error('Pick a stage for the imported deals.');
+      if (!user) throw new Error(t('contacts.import.errNotAuthenticated'));
+      if (!accountId) throw new Error(t('contacts.import.errNoAccount'));
+      if (createDeals && !stageId) throw new Error(t('contacts.import.errPickStage'));
 
       let imported = 0;
       let skipped = 0;
@@ -319,7 +320,7 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
             new Set(
               parsedRows
                 .flatMap((r) => r.tags?.split(/[,;]/) ?? [])
-                .map((t) => t.trim())
+                .map((name) => name.trim())
                 .filter(Boolean),
             ),
           )
@@ -381,7 +382,7 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
               stage_id: stageId,
               contact_id: contact.id,
               title: row.name || row.phone,
-              value: parseFloat(row.value ?? '') || 0,
+              value: parseDecimal(row.value ?? '') ?? 0,
               currency,
               source: 'import',
             })
@@ -400,9 +401,9 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
 
         const rowTagIds = (row.tags ?? '')
           .split(/[,;]/)
-          .map((t) => t.trim().toLowerCase())
+          .map((name) => name.trim().toLowerCase())
           .filter(Boolean)
-          .map((t) => tagIdByName.get(t))
+          .map((name) => tagIdByName.get(name))
           .filter((id): id is string => !!id);
         if (rowTagIds.length > 0) {
           await supabase
@@ -413,17 +414,38 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
 
       setResult({ imported, skipped, failed });
       if (imported > 0) {
-        toast.success(`${imported} contact${imported !== 1 ? 's' : ''} imported`);
+        toast.success(
+          t(
+            imported === 1
+              ? 'contacts.import.toastImportedOne'
+              : 'contacts.import.toastImportedOther',
+            { n: formatNumber(imported) },
+          ),
+        );
         onImported();
       }
       if (skipped > 0) {
-        toast.info(`${skipped} duplicate${skipped !== 1 ? 's' : ''} skipped`);
+        toast.info(
+          t(
+            skipped === 1
+              ? 'contacts.import.toastSkippedOne'
+              : 'contacts.import.toastSkippedOther',
+            { n: formatNumber(skipped) },
+          ),
+        );
       }
       if (failed > 0) {
-        toast.error(`${failed} contact${failed !== 1 ? 's' : ''} failed to import`);
+        toast.error(
+          t(
+            failed === 1
+              ? 'contacts.import.toastFailedOne'
+              : 'contacts.import.toastFailedOther',
+            { n: formatNumber(failed) },
+          ),
+        );
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Import failed';
+      const message = err instanceof Error ? err.message : t('contacts.import.toastFailed');
       toast.error(message);
     } finally {
       setImporting(false);
@@ -434,12 +456,11 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="bg-slate-900 border-slate-700 text-slate-200 sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="bg-slate-900 border-slate-700 text-slate-200 sm:max-w-2xl max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-white">Import Contacts</DialogTitle>
+          <DialogTitle className="text-white">{t('contacts.import.title')}</DialogTitle>
           <DialogDescription className="text-slate-400">
-            Upload any CSV export (Kommo or another CRM works fine) — you&apos;ll map its
-            columns to fields below. A phone column is required.
+            {t('contacts.import.description')}
           </DialogDescription>
         </DialogHeader>
 
@@ -452,16 +473,23 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
             {file ? (
               <>
                 <FileText className="size-8 text-primary" />
-                <p className="text-sm text-slate-300">{file.name}</p>
+                <p className="max-w-full text-sm break-all text-slate-300">{file.name}</p>
                 <p className="text-xs text-slate-500">
-                  {csvData?.rows.length ?? 0} row{csvData?.rows.length !== 1 ? 's' : ''} detected
+                  {t(
+                    (csvData?.rows.length ?? 0) === 1
+                      ? 'contacts.import.rowsDetectedOne'
+                      : 'contacts.import.rowsDetectedOther',
+                    { n: formatNumber(csvData?.rows.length ?? 0) },
+                  )}
                 </p>
               </>
             ) : (
               <>
                 <Upload className="size-8 text-slate-500" />
-                <p className="text-sm text-slate-400">Click to upload CSV file</p>
-                <p className="text-xs text-slate-500">Any column headers — you&apos;ll map them next</p>
+                <p className="text-sm text-slate-400">{t('contacts.import.clickToUpload')}</p>
+                <p className="text-center text-xs text-slate-500">
+                  {t('contacts.import.anyHeaders')}
+                </p>
               </>
             )}
           </div>
@@ -478,13 +506,13 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
           {csvData && !result && (
             <div className="space-y-2">
               <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">
-                Map columns
+                {t('contacts.import.mapColumns')}
               </p>
               <div className="rounded-lg border border-slate-700 divide-y divide-slate-700/50">
                 {csvData.headers.map((header, i) => (
                   <div key={i} className="flex items-center justify-between gap-3 px-3 py-2">
-                    <span className="truncate text-sm text-slate-300" title={header}>
-                      {header || `Column ${i + 1}`}
+                    <span className="min-w-0 truncate text-sm text-slate-300" title={header}>
+                      {header || t('contacts.import.column', { n: i + 1 })}
                     </span>
                     <select
                       value={mapping[i] ?? 'skip'}
@@ -493,11 +521,11 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
                         next[i] = e.target.value as FieldKey;
                         setMapping(next);
                       }}
-                      className="h-8 shrink-0 rounded-md border border-slate-700 bg-slate-800 px-2 text-xs text-white outline-none focus:border-primary"
+                      className="h-8 max-w-[55%] shrink-0 rounded-md border border-slate-700 bg-slate-800 px-2 text-xs text-white outline-none focus:border-primary"
                     >
-                      {(Object.keys(FIELD_LABELS) as FieldKey[]).map((key) => (
+                      {FIELD_KEYS.map((key) => (
                         <option key={key} value={key}>
-                          {FIELD_LABELS[key]}
+                          {t(`contacts.import.field.${key}`)}
                         </option>
                       ))}
                     </select>
@@ -505,7 +533,7 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
                 ))}
               </div>
               {!hasPhoneMapped && (
-                <p className="text-xs text-amber-400">Map one column to Phone to continue.</p>
+                <p className="text-xs text-amber-400">{t('contacts.import.mapPhoneHint')}</p>
               )}
             </div>
           )}
@@ -520,15 +548,15 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
                   onChange={(e) => setCreateDeals(e.target.checked)}
                   className="size-4 rounded border-slate-600 bg-slate-800 accent-primary"
                 />
-                Also create a deal for each imported contact
+                {t('contacts.import.createDeals')}
               </label>
 
               {createDeals && (
-                <div className="grid grid-cols-2 gap-3 pl-6">
+                <div className="grid grid-cols-1 gap-3 pl-6 sm:grid-cols-2">
                   <div className="grid gap-1.5">
-                    <Label className="text-xs text-slate-400">Pipeline</Label>
+                    <Label className="text-xs text-slate-400">{t('contacts.import.pipeline')}</Label>
                     {loadingPipeline ? (
-                      <p className="text-xs text-slate-500">Loading pipelines...</p>
+                      <p className="text-xs text-slate-500">{t('contacts.import.loadingPipelines')}</p>
                     ) : (
                       <select
                         value={pipelineId ?? ''}
@@ -544,9 +572,9 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
                     )}
                   </div>
                   <div className="grid gap-1.5">
-                    <Label className="text-xs text-slate-400">Stage</Label>
+                    <Label className="text-xs text-slate-400">{t('contacts.import.stage')}</Label>
                     {loadingPipeline ? (
-                      <p className="text-xs text-slate-500">Loading...</p>
+                      <p className="text-xs text-slate-500">{t('contacts.import.loading')}</p>
                     ) : (
                       <select
                         value={stageId}
@@ -562,7 +590,7 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
                     )}
                   </div>
                   <div className="grid gap-1.5">
-                    <Label className="text-xs text-slate-400">Currency</Label>
+                    <Label className="text-xs text-slate-400">{t('contacts.import.currency')}</Label>
                     <select
                       value={currency}
                       onChange={(e) => setCurrency(e.target.value)}
@@ -575,10 +603,8 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
                       ))}
                     </select>
                   </div>
-                  <p className="col-span-2 text-xs text-slate-500">
-                    Every imported deal lands in this one pipeline and stage. Importing leads that
-                    belong in different pipelines or stages? Filter your export and run the
-                    import again per pipeline/stage.
+                  <p className="text-xs text-slate-500 sm:col-span-2">
+                    {t('contacts.import.singlePipelineHint')}
                   </p>
                 </div>
               )}
@@ -589,27 +615,42 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
           {preview.length > 0 && !result && (
             <div className="space-y-2">
               <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">
-                Preview (first {preview.length} of {parsedRows.length} rows)
+                {t('contacts.import.preview', {
+                  shown: preview.length,
+                  total: formatNumber(parsedRows.length),
+                })}
               </p>
               <div className="overflow-x-auto rounded-lg border border-slate-700">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="bg-slate-800">
-                      <th className="px-3 py-1.5 text-left text-slate-400 font-medium">Phone</th>
-                      <th className="px-3 py-1.5 text-left text-slate-400 font-medium">Name</th>
-                      <th className="px-3 py-1.5 text-left text-slate-400 font-medium">Email</th>
+                      <th className="px-3 py-1.5 text-left text-slate-400 font-medium">
+                        {t('contacts.import.colPhone')}
+                      </th>
+                      <th className="px-3 py-1.5 text-left text-slate-400 font-medium">
+                        {t('contacts.import.colName')}
+                      </th>
+                      <th className="px-3 py-1.5 text-left text-slate-400 font-medium">
+                        {t('contacts.import.colEmail')}
+                      </th>
                       {hasTagsMapped && (
-                        <th className="px-3 py-1.5 text-left text-slate-400 font-medium">Tags</th>
+                        <th className="px-3 py-1.5 text-left text-slate-400 font-medium">
+                          {t('contacts.import.colTags')}
+                        </th>
                       )}
                       {createDeals && (
-                        <th className="px-3 py-1.5 text-left text-slate-400 font-medium">Value</th>
+                        <th className="px-3 py-1.5 text-left text-slate-400 font-medium">
+                          {t('contacts.import.colValue')}
+                        </th>
                       )}
                     </tr>
                   </thead>
                   <tbody>
                     {preview.map((row, i) => (
                       <tr key={i} className="border-t border-slate-700/50">
-                        <td className="px-3 py-1.5 text-slate-300">{row.phone}</td>
+                        <td className="px-3 py-1.5 whitespace-nowrap text-slate-300">
+                          {formatPhone(row.phone)}
+                        </td>
                         <td className="px-3 py-1.5 text-slate-300">{row.name || '-'}</td>
                         <td className="px-3 py-1.5 text-slate-300">{row.email || '-'}</td>
                         {hasTagsMapped && (
@@ -629,24 +670,29 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
           {/* Results */}
           {result && (
             <div className="rounded-lg border border-slate-700 p-4 space-y-2">
-              <p className="text-sm font-medium text-white">Import Complete</p>
+              <p className="text-sm font-medium text-white">{t('contacts.import.complete')}</p>
               <div className="flex flex-wrap items-center gap-4">
                 {result.imported > 0 && (
                   <div className="flex items-center gap-1.5 text-primary text-sm">
                     <CheckCircle className="size-4" />
-                    {result.imported} imported
+                    {t('contacts.import.importedCount', { n: formatNumber(result.imported) })}
                   </div>
                 )}
                 {result.skipped > 0 && (
                   <div className="flex items-center gap-1.5 text-amber-400 text-sm">
                     <AlertTriangle className="size-4" />
-                    {result.skipped} duplicate{result.skipped !== 1 ? 's' : ''} skipped
+                    {t(
+                      result.skipped === 1
+                        ? 'contacts.import.skippedOne'
+                        : 'contacts.import.skippedOther',
+                      { n: formatNumber(result.skipped) },
+                    )}
                   </div>
                 )}
                 {result.failed > 0 && (
                   <div className="flex items-center gap-1.5 text-red-400 text-sm">
                     <XCircle className="size-4" />
-                    {result.failed} failed
+                    {t('contacts.import.failedCount', { n: formatNumber(result.failed) })}
                   </div>
                 )}
               </div>
@@ -661,7 +707,7 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
             onClick={() => handleOpenChange(false)}
             className="border-slate-700 text-slate-300 hover:bg-slate-800"
           >
-            {result ? 'Close' : 'Cancel'}
+            {result ? t('contacts.import.close') : t('contacts.import.cancel')}
           </Button>
           {!result && (
             <Button
@@ -671,7 +717,11 @@ export function ImportModal({ open, onOpenChange, onImported }: ImportModalProps
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {importing && <Loader2 className="size-4 animate-spin" />}
-              Import {parsedRows.length > 0 ? `${parsedRows.length} Contacts` : ''}
+              {parsedRows.length > 0
+                ? t('contacts.import.importButtonCount', {
+                    n: formatNumber(parsedRows.length),
+                  })
+                : t('contacts.import.importButton')}
             </Button>
           )}
         </DialogFooter>

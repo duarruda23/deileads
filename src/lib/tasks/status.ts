@@ -5,6 +5,8 @@
  * is the viewer's local calendar day.
  */
 
+import { dictionaries } from '@/lib/i18n/dictionaries';
+
 export type DueBucket = 'overdue' | 'today' | 'upcoming' | 'none';
 
 export interface DueTask {
@@ -81,31 +83,53 @@ export function taskMarker<T extends DueTask>(
   };
 }
 
+type DueLang = 'pt-BR' | 'en';
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
 /**
- * Short PT-BR label for a due date: "Atrasada · 23/09", "Hoje 14:00",
- * "Amanhã", "25/09 09:30". A time is shown only when it isn't the
- * all-day default (23:59) the form uses for date-only tasks.
+ * Short label for a due date: "Atrasada · 23/09", "Hoje 14:00",
+ * "Amanhã", "25/09 09:30" (pt-BR, 24 h); the year is added when it
+ * isn't the current one ("25/09/2027"). A time is shown only when it
+ * isn't the all-day default (23:59) the form uses for date-only tasks.
+ * Same local-day rules as dueBucket, so label and color always agree.
  */
-export function formatDue(dueAt: string, now: Date = new Date()): string {
+export function formatDueWith(dueAt: string, now: Date, lang: DueLang): string {
   const due = new Date(dueAt);
+  const dict = dictionaries[lang];
   const hasTime = !(due.getHours() === 23 && due.getMinutes() === 59);
-  const time = hasTime
-    ? due.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-    : '';
-  const date = due.toLocaleDateString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-  });
+  const sameYear = due.getFullYear() === now.getFullYear();
+  let time = '';
+  let date: string;
+  if (lang === 'pt-BR') {
+    if (hasTime) time = `${pad2(due.getHours())}:${pad2(due.getMinutes())}`;
+    date = `${pad2(due.getDate())}/${pad2(due.getMonth() + 1)}${sameYear ? '' : `/${due.getFullYear()}`}`;
+  } else {
+    if (hasTime) time = due.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    date = due.toLocaleDateString(undefined, {
+      day: '2-digit',
+      month: '2-digit',
+      ...(sameYear ? {} : { year: 'numeric' as const }),
+    });
+  }
   const bucket = dueBucket({ due_at: dueAt }, now);
-  if (bucket === 'overdue') return `Atrasada · ${date}${time ? ` ${time}` : ''}`;
-  if (bucket === 'today') return time ? `Hoje ${time}` : 'Hoje';
+  if (bucket === 'overdue') {
+    return dict['tasks.due.overdue'].replace('{date}', `${date}${time ? ` ${time}` : ''}`);
+  }
+  if (bucket === 'today') return time ? `${dict['tasks.due.today']} ${time}` : dict['tasks.due.today'];
 
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
   if (due.toDateString() === tomorrow.toDateString()) {
-    return time ? `Amanhã ${time}` : 'Amanhã';
+    return time ? `${dict['tasks.due.tomorrow']} ${time}` : dict['tasks.due.tomorrow'];
   }
   return time ? `${date} ${time}` : date;
+}
+
+/** formatDueWith em pt-BR, como o Deileads já fazia antes da tradução. */
+export function formatDue(dueAt: string, now: Date = new Date()): string {
+  // O Deileads já mostrava o vencimento em português (24 h, dd/mm): mantém igual nas duas instalações.
+  return formatDueWith(dueAt, now, "pt-BR");
 }
 
 /**

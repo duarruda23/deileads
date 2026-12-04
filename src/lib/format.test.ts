@@ -28,6 +28,8 @@ describe('padrão Brasil (Velar)', () => {
   it('data dd/mm/aaaa no fuso de Recife', () => {
     // 03:00 UTC de 05/12 ainda é 04/12 em Recife (UTC-3)
     expect(formatDateWith('2026-12-05T02:30:00Z', BR_CONFIG)).toBe('04/12/2026')
+    // data sem hora (previsão de fechamento, vencimento) não pode voltar um dia
+    expect(formatDateWith('2026-12-04', BR_CONFIG)).toBe('04/12/2026')
   })
 
   it('hora em 24 h', () => {

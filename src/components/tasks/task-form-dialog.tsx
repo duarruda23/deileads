@@ -8,6 +8,8 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { localDueAt } from '@/lib/tasks/status';
 import { notifyTasksChanged } from '@/hooks/use-task-alerts';
+import { useTranslations } from '@/hooks/use-translations';
+import { APP_LOCALE, formatPhone } from '@/lib/format';
 import {
   DEFAULT_TASK_TYPE,
   TASK_TYPES,
@@ -61,6 +63,7 @@ export function TaskFormDialog({
 }) {
   const supabase = createClient();
   const { accountId, profile } = useAuth();
+  const { t } = useTranslations();
 
   const [taskType, setTaskType] = useState<TaskType>(DEFAULT_TASK_TYPE);
   const [title, setTitle] = useState('');
@@ -132,15 +135,15 @@ export function TaskFormDialog({
 
   async function handleSave() {
     if (!accountId) {
-      toast.error('Seu perfil não está ligado a uma conta');
+      toast.error(t('tasks.form.noAccount'));
       return;
     }
     if (!contactId) {
-      toast.error('Escolha o lead da tarefa');
+      toast.error(t('tasks.form.pickLead'));
       return;
     }
     setSaving(true);
-    const typeLabel = TASK_TYPES.find((t) => t.value === taskType)?.label ?? '';
+    const typeLabel = TASK_TYPES.find((tt) => tt.value === taskType)?.label ?? '';
     const { error } = await supabase.from('tasks').insert({
       account_id: accountId,
       contact_id: contactId,
@@ -154,10 +157,10 @@ export function TaskFormDialog({
     setSaving(false);
     if (error) {
       console.error('[tasks] insert failed:', error.message);
-      toast.error('Não foi possível criar a tarefa');
+      toast.error(t('tasks.form.createFailed'));
       return;
     }
-    toast.success('Tarefa agendada');
+    toast.success(t('tasks.form.scheduled'));
     notifyTasksChanged();
     onOpenChange(false);
     onCreated?.();
@@ -167,7 +170,7 @@ export function TaskFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="border-slate-700 bg-slate-900 text-white sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Nova tarefa</DialogTitle>
+          <DialogTitle>{t('tasks.form.title')}</DialogTitle>
         </DialogHeader>
 
         <div className="grid gap-4 py-1">
@@ -178,9 +181,9 @@ export function TaskFormDialog({
           )}
 
           <div className="grid gap-2">
-            <Label className="text-slate-300">Lead</Label>
+            <Label className="text-slate-300">{t('tasks.form.lead')}</Label>
             {target?.contactId ? (
-              <p className="truncate text-sm text-white">{contactLabel || 'Lead'}</p>
+              <p className="truncate text-sm text-white">{contactLabel || t('tasks.form.lead')}</p>
             ) : contactId ? (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm">
                 <span className="truncate">{contactLabel}</span>
@@ -192,7 +195,7 @@ export function TaskFormDialog({
                   }}
                   className="text-xs text-slate-400 hover:text-white"
                 >
-                  trocar
+                  {t('tasks.form.change')}
                 </button>
               </div>
             ) : (
@@ -201,7 +204,7 @@ export function TaskFormDialog({
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar por nome ou telefone"
+                  placeholder={t('tasks.form.searchPlaceholder')}
                   className="border-slate-700 bg-slate-800 pl-8 text-white"
                 />
                 {search.trim().length >= 2 && results.length > 0 && (
@@ -212,13 +215,13 @@ export function TaskFormDialog({
                           type="button"
                           onClick={() => {
                             setContactId(c.id);
-                            setContactLabel(c.name || c.phone || 'Lead');
+                            setContactLabel(c.name || formatPhone(c.phone) || t('tasks.form.lead'));
                           }}
                           className="w-full px-3 py-2 text-left text-sm hover:bg-slate-700"
                         >
-                          {c.name || c.phone}
+                          {c.name || formatPhone(c.phone)}
                           {c.name && c.phone && (
-                            <span className="ml-2 text-xs text-slate-500">{c.phone}</span>
+                            <span className="ml-2 text-xs text-slate-500">{formatPhone(c.phone)}</span>
                           )}
                         </button>
                       </li>
@@ -230,50 +233,53 @@ export function TaskFormDialog({
           </div>
 
           <div className="grid gap-2">
-            <Label className="text-slate-300">Tipo</Label>
+            <Label className="text-slate-300">{t('tasks.form.type')}</Label>
             <div className="flex flex-wrap gap-1.5">
-              {TASK_TYPES.map((t) => (
+              {TASK_TYPES.map((tt) => (
                 <button
-                  key={t.value}
+                  key={tt.value}
                   type="button"
-                  onClick={() => setTaskType(t.value)}
+                  onClick={() => setTaskType(tt.value)}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
-                    taskType === t.value
+                    taskType === tt.value
                       ? 'border-primary bg-primary/15 text-primary'
                       : 'border-slate-700 text-slate-300 hover:bg-slate-800'
                   }`}
                 >
-                  <t.icon className="h-3.5 w-3.5" />
-                  {t.label}
+                  <tt.icon className="h-3.5 w-3.5" />
+                  {tt.label}
                 </button>
               ))}
             </div>
           </div>
 
           <div className="grid gap-2">
-            <Label className="text-slate-300">Descrição (opcional)</Label>
+            <Label className="text-slate-300">{t('tasks.form.description')}</Label>
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={TASK_TYPES.find((t) => t.value === taskType)?.label}
+              placeholder={TASK_TYPES.find((tt) => tt.value === taskType)?.label}
               className="border-slate-700 bg-slate-800 text-white"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
             <div className="grid gap-2">
-              <Label className="text-slate-300">Data</Label>
+              <Label className="text-slate-300">{t('tasks.form.date')}</Label>
               <Input
                 type="date"
+                lang={APP_LOCALE}
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
                 className="border-slate-700 bg-slate-800 text-white"
               />
             </div>
             <div className="grid gap-2">
-              <Label className="text-slate-300">Hora (opcional)</Label>
+              <Label className="text-slate-300">{t('tasks.form.time')}</Label>
               <Input
                 type="time"
+                lang={APP_LOCALE}
+                step={60}
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
                 className="border-slate-700 bg-slate-800 text-white"
@@ -282,16 +288,16 @@ export function TaskFormDialog({
           </div>
 
           <div className="grid gap-2">
-            <Label className="text-slate-300">Responsável</Label>
+            <Label className="text-slate-300">{t('tasks.form.assignee')}</Label>
             <select
               value={assignedTo}
               onChange={(e) => setAssignedTo(e.target.value)}
               className="h-9 w-full rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-sm text-white outline-none focus:border-primary"
             >
-              <option value="">Ninguém</option>
+              <option value="">{t('tasks.form.nobody')}</option>
               {people.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.full_name || 'Sem nome'}
+                  {p.full_name || t('tasks.form.noName')}
                 </option>
               ))}
             </select>
@@ -304,14 +310,14 @@ export function TaskFormDialog({
             onClick={() => onOpenChange(false)}
             className="border-slate-700 text-slate-300 hover:bg-slate-800"
           >
-            Cancelar
+            {t('tasks.form.cancel')}
           </Button>
           <Button
             onClick={handleSave}
             disabled={saving || !contactId}
             className="bg-primary text-primary-foreground hover:bg-primary/90"
           >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Agendar'}
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : t('tasks.form.schedule')}
           </Button>
         </DialogFooter>
       </DialogContent>

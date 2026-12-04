@@ -33,6 +33,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { useTranslations } from "@/hooks/use-translations";
+import { formatNumber } from "@/lib/format";
+import type { DictKey } from "@/lib/i18n/dictionaries";
 
 /**
  * Flows list page.
@@ -55,10 +58,10 @@ interface FlowRow {
   updated_at: string;
 }
 
-const STATUS_LABELS: Record<FlowRow["status"], string> = {
-  draft: "Draft",
-  active: "Active",
-  archived: "Archived",
+const STATUS_LABEL_KEYS: Record<FlowRow["status"], DictKey> = {
+  draft: "flows.status.draft",
+  active: "flows.status.active",
+  archived: "flows.status.archived",
 };
 
 const STATUS_COLORS: Record<FlowRow["status"], string> = {
@@ -83,7 +86,8 @@ const TEMPLATE_ICONS = {
 } as const;
 
 export default function FlowsPage() {
-  useDocumentTitle("Flows");
+  const { t } = useTranslations();
+  useDocumentTitle(t("flows.title"));
   const router = useRouter();
   const canCreate = useCan("send-messages");
   const [flows, setFlows] = useState<FlowRow[]>([]);
@@ -117,7 +121,7 @@ export default function FlowsPage() {
       } catch (err) {
         if (!cancelled) {
           console.error(err);
-          toast.error("Couldn't load flows.");
+          toast.error(t("flows.loadError"));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -126,6 +130,7 @@ export default function FlowsPage() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t só muda com o idioma; não recarregar a lista
   }, []);
 
   async function handleCreate() {
@@ -148,7 +153,7 @@ export default function FlowsPage() {
       router.push(`/flows/${json.flow.id}`);
     } catch (err) {
       console.error(err);
-      toast.error("Couldn't create flow.");
+      toast.error(t("flows.createError"));
     } finally {
       setCreating(false);
     }
@@ -164,13 +169,13 @@ export default function FlowsPage() {
       });
       if (!res.ok) {
         const json = await res.json().catch(() => ({}));
-        throw new Error(json.error ?? `Clone failed: ${res.status}`);
+        throw new Error(json.error ?? `${t("flows.cloneFailed")} (${res.status})`);
       }
       const json = (await res.json()) as { flow: FlowRow };
       setCreateOpen(false);
       router.push(`/flows/${json.flow.id}`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Clone failed";
+      const msg = err instanceof Error ? err.message : t("flows.cloneFailed");
       toast.error(msg);
     } finally {
       setCreating(false);
@@ -178,18 +183,16 @@ export default function FlowsPage() {
   }
 
   async function handleDelete(flow: FlowRow) {
-    const yes = window.confirm(
-      `Delete "${flow.name}"? Any active runs will end immediately.`,
-    );
+    const yes = window.confirm(t("flows.deleteConfirm", { name: flow.name }));
     if (!yes) return;
     try {
       const res = await fetch(`/api/flows/${flow.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
       setFlows((prev) => prev.filter((f) => f.id !== flow.id));
-      toast.success("Flow deleted.");
+      toast.success(t("flows.deleted"));
     } catch (err) {
       console.error(err);
-      toast.error("Couldn't delete flow.");
+      toast.error(t("flows.deleteError"));
     }
   }
 
@@ -202,27 +205,26 @@ export default function FlowsPage() {
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-4 sm:p-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold text-white">Flows</h1>
+            <h1 className="text-2xl font-semibold text-white">{t("flows.title")}</h1>
             <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
-              Beta
+              {t("flows.beta")}
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-400">
-            Build branching, button-driven WhatsApp conversations. Useful for
-            menus, FAQs, and triage before a human steps in.
+            {t("flows.subtitle")}
           </p>
         </div>
         <GatedButton
           canAct={canCreate}
-          gateReason="create flows"
+          gateReason={t("flows.gateCreate")}
           onClick={() => setCreateOpen(true)}
         >
           <Plus className="h-4 w-4" />
-          New flow
+          {t("flows.newFlow")}
         </GatedButton>
       </header>
 
@@ -249,39 +251,39 @@ export default function FlowsPage() {
             `sm:max-w-sm` baked into its default classes. Without the
             sm: prefix our override applies at base only and the
             sm-scoped 384px wins at every real desktop breakpoint. */}
-        <DialogContent className="sm:max-w-4xl bg-slate-900 text-slate-100">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl bg-slate-900 text-slate-100">
           <DialogHeader>
-            <DialogTitle>Create a new flow</DialogTitle>
+            <DialogTitle>{t("flows.createTitle")}</DialogTitle>
             <DialogDescription className="text-slate-400">
-              Start from a template or build from scratch.
+              {t("flows.createDescription")}
             </DialogDescription>
           </DialogHeader>
 
           {templates.length > 0 && (
             <div className="space-y-3">
               <p className="text-xs uppercase tracking-wide text-slate-500">
-                Start from a template
+                {t("flows.fromTemplate")}
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {templates.map((t) => {
-                  const Icon = TEMPLATE_ICONS[t.icon] ?? FileText;
+                {templates.map((tpl) => {
+                  const Icon = TEMPLATE_ICONS[tpl.icon] ?? FileText;
                   return (
                     <button
-                      key={t.slug}
+                      key={tpl.slug}
                       type="button"
-                      onClick={() => handleUseTemplate(t.slug)}
+                      onClick={() => handleUseTemplate(tpl.slug)}
                       disabled={creating}
                       className="flex flex-col gap-2.5 rounded-lg border border-slate-800 bg-slate-950 p-4 text-left transition-colors hover:border-primary/40 hover:bg-slate-800 disabled:opacity-50"
                     >
                       <Icon className="h-5 w-5 text-primary" />
                       <span className="text-sm font-semibold text-white">
-                        {t.name}
+                        {tpl.name}
                       </span>
                       <span className="text-xs leading-relaxed text-slate-400">
-                        {t.description}
+                        {tpl.description}
                       </span>
                       <span className="mt-auto border-t border-slate-800 pt-2 text-[11px] text-slate-500">
-                        {t.node_count} {t.node_count === 1 ? "node" : "nodes"}
+                        {t(tpl.node_count === 1 ? "flows.nodeOne" : "flows.nodeOther", { n: formatNumber(tpl.node_count) })}
                       </span>
                     </button>
                   );
@@ -292,12 +294,12 @@ export default function FlowsPage() {
 
           <div className="space-y-2 border-t border-slate-800 pt-4">
             <p className="text-xs uppercase tracking-wide text-slate-500">
-              Or start blank
+              {t("flows.startBlank")}
             </p>
             <Input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="e.g. Welcome menu"
+              placeholder={t("flows.namePlaceholder")}
               className="bg-slate-800"
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleCreate();
@@ -311,11 +313,11 @@ export default function FlowsPage() {
               onClick={() => setCreateOpen(false)}
               disabled={creating}
             >
-              Cancel
+              {t("flows.cancel")}
             </Button>
             <Button onClick={handleCreate} disabled={!newName.trim() || creating}>
               {creating && <Loader2 className="h-4 w-4 animate-spin" />}
-              Create blank flow
+              {t("flows.createBlank")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -331,27 +333,26 @@ function EmptyState({
   onCreate: () => void;
   canCreate: boolean;
 }) {
+  const { t } = useTranslations();
   return (
     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-700 bg-slate-900/50 px-6 py-16 text-center">
       <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-800">
         <Workflow className="h-6 w-6 text-slate-500" />
       </div>
       <h2 className="mt-4 text-base font-medium text-white">
-        No flows yet
+        {t("flows.emptyTitle")}
       </h2>
       <p className="mt-1 max-w-md text-sm text-slate-400">
-        Build your first conversation — a welcome menu, an order lookup, an FAQ
-        bot. Customers tap buttons; the bot routes them to the right answer (or
-        the right agent).
+        {t("flows.emptyBody")}
       </p>
       <GatedButton
         canAct={canCreate}
-        gateReason="create flows"
+        gateReason={t("flows.gateCreate")}
         onClick={onCreate}
         className="mt-5"
       >
         <Plus className="h-4 w-4" />
-        Create your first flow
+        {t("flows.emptyCta")}
       </GatedButton>
     </div>
   );
@@ -366,7 +367,8 @@ function FlowCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const triggerSummary = describeTrigger(flow);
+  const { t } = useTranslations();
+  const triggerSummary = describeTrigger(flow, t);
   const StatusIcon =
     flow.status === "active"
       ? PlayCircle
@@ -390,7 +392,7 @@ function FlowCard({
           )}
         >
           <StatusIcon className="h-3 w-3" />
-          {STATUS_LABELS[flow.status]}
+          {t(STATUS_LABEL_KEYS[flow.status])}
         </Badge>
       </div>
 
@@ -401,14 +403,14 @@ function FlowCard({
       <div className="mt-4 flex items-center gap-3 text-[11px] text-slate-500">
         <span className="inline-flex items-center gap-1">
           <MessageSquare className="h-3 w-3" />
-          {flow.execution_count} {flow.execution_count === 1 ? "run" : "runs"}
+          {t(flow.execution_count === 1 ? "flows.runOne" : "flows.runOther", { n: formatNumber(flow.execution_count) })}
         </span>
       </div>
 
       <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-800 pt-3">
         <Button variant="ghost" size="sm" onClick={onEdit}>
           <Pencil className="h-3.5 w-3.5" />
-          Edit
+          {t("flows.edit")}
         </Button>
         <Button
           variant="ghost"
@@ -417,23 +419,26 @@ function FlowCard({
           className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
         >
           <Trash2 className="h-3.5 w-3.5" />
-          Delete
+          {t("flows.delete")}
         </Button>
       </div>
     </div>
   );
 }
 
-function describeTrigger(flow: FlowRow): string {
+function describeTrigger(
+  flow: FlowRow,
+  t: (key: DictKey, vars?: Record<string, string | number>) => string,
+): string {
   if (flow.trigger_type === "keyword") {
     const keywords = Array.isArray(flow.trigger_config.keywords)
       ? (flow.trigger_config.keywords as string[])
       : [];
-    if (keywords.length === 0) return "Triggers on keyword (none set)";
-    return `Triggers on: ${keywords.join(", ")}`;
+    if (keywords.length === 0) return t("flows.trigger.keywordNone");
+    return t("flows.trigger.keywords", { keywords: keywords.join(", ") });
   }
   if (flow.trigger_type === "first_inbound_message") {
-    return "Triggers on a contact's first-ever inbound message";
+    return t("flows.trigger.first");
   }
-  return "Manual trigger";
+  return t("flows.trigger.manual");
 }

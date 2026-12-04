@@ -24,9 +24,11 @@ const pageTitleKeys: Record<string, DictKey> = {
   "/inbox": "nav.inbox",
   "/contacts": "nav.contacts",
   "/pipelines": "nav.pipelines",
+  "/tasks": "nav.tasks",
   "/broadcasts": "nav.broadcasts",
   "/automations": "nav.automations",
   "/flows": "nav.flows",
+  "/ia": "nav.ai",
   "/settings": "header.settings",
 };
 
@@ -62,7 +64,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         <button
           type="button"
           onClick={onOpenSidebar}
-          aria-label="Open menu"
+          aria-label={t("common.openMenu")}
           className="flex h-10 w-10 items-center justify-center rounded-md text-slate-300 transition-colors hover:bg-slate-800 hover:text-white lg:hidden"
         >
           <Menu className="h-5 w-5" />
@@ -74,8 +76,8 @@ export function Header({ onOpenSidebar }: HeaderProps) {
 
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="flex items-center gap-2 rounded-md px-1 py-1 transition-colors hover:bg-slate-800/70 focus:bg-slate-800/70 focus:outline-none data-popup-open:bg-slate-800/70 sm:gap-3 sm:pl-1 sm:pr-3"
-          aria-label="Open account menu"
+          className="flex shrink-0 items-center gap-2 rounded-md px-1 py-1 transition-colors hover:bg-slate-800/70 focus:bg-slate-800/70 focus:outline-none data-popup-open:bg-slate-800/70 sm:gap-3 sm:pl-1 sm:pr-3"
+          aria-label={t("common.openAccountMenu")}
         >
           <Avatar className="size-8">
             {profile?.avatar_url ? (
@@ -88,8 +90,8 @@ export function Header({ onOpenSidebar }: HeaderProps) {
               {initial}
             </AvatarFallback>
           </Avatar>
-          <span className="hidden text-sm font-medium text-white sm:inline">
-            {profile?.full_name ?? "User"}
+          <span className="hidden max-w-[12rem] truncate text-sm font-medium text-white sm:inline">
+            {profile?.full_name ?? t("common.user")}
           </span>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -99,7 +101,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         >
           <div className="px-2 py-1.5">
             <p className="truncate text-sm font-medium text-white">
-              {profile?.full_name ?? "User"}
+              {profile?.full_name ?? t("common.user")}
             </p>
             <p className="truncate text-xs text-slate-400">
               {profile?.email ?? ""}

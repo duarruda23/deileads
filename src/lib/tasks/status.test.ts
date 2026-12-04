@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dueBucket, formatDue, localDueAt, taskMarker } from './status';
+import { dueBucket, formatDueWith, localDueAt, taskMarker } from './status';
 
 // A fixed local "now": 24/09/2026 15:00 in the machine's timezone.
 const NOW = new Date(2026, 8, 24, 15, 0, 0);
@@ -83,12 +83,28 @@ describe('localDueAt', () => {
   });
 });
 
-describe('formatDue', () => {
+describe('formatDueWith (pt-BR)', () => {
+  const formatDue = (iso: string, now: Date) => formatDueWith(iso, now, 'pt-BR');
   it('labels today, tomorrow and overdue', () => {
     expect(formatDue(at(24, 18), NOW)).toBe('Hoje 18:00');
     expect(formatDue(localDueAt('2026-09-24')!, NOW)).toBe('Hoje');
     expect(formatDue(at(25, 9), NOW)).toBe('Amanhã 09:00');
     expect(formatDue(localDueAt('2026-09-23')!, NOW)).toBe('Atrasada · 23/09');
     expect(formatDue(at(30, 10), NOW)).toBe('30/09 10:00');
+  });
+
+  it('uses 24 h and adds the year outside the current one', () => {
+    expect(formatDue(at(30, 21, 5), NOW)).toBe('30/09 21:05');
+    const nextYear = new Date(2027, 0, 15, 9, 0, 0).toISOString();
+    expect(formatDue(nextYear, NOW)).toBe('15/01/2027 09:00');
+  });
+});
+
+describe('formatDueWith (en)', () => {
+  // O Deileads já mostrava estes rótulos em português antes da tradução: o "en" mantém o original.
+  it('keeps the original Deileads labels', () => {
+    expect(formatDueWith(localDueAt('2026-09-24')!, NOW, 'en')).toBe('Hoje');
+    expect(formatDueWith(localDueAt('2026-09-25')!, NOW, 'en')).toBe('Amanhã');
+    expect(formatDueWith(localDueAt('2026-09-23')!, NOW, 'en').startsWith('Atrasada · ')).toBe(true);
   });
 });

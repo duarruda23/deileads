@@ -18,6 +18,7 @@ import { CheckCircle2, Loader2, Phone, Star, XCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
+import { useTranslations } from '@/hooks/use-translations';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -44,6 +45,7 @@ function getInitials(name?: string | null) {
 
 export function WhatsAppConfig() {
   const supabase = createClient();
+  const { t } = useTranslations();
   const { user, accountId } = useAuth();
   const canManageAll = useCan('manage-members'); // admin+
 
@@ -68,11 +70,11 @@ export function WhatsAppConfig() {
       setConnections((connectionsRes.data ?? []) as ConnectionRow[]);
     } catch (err) {
       console.error('Failed to load WhatsApp connections roster:', err);
-      toast.error('Falha ao carregar as conexões');
+      toast.error(t('settings.waRoster.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [accountId, supabase]);
+  }, [accountId, supabase, t]);
 
   useEffect(() => {
     if (canManageAll) fetchRoster();
@@ -88,13 +90,13 @@ export function WhatsAppConfig() {
       });
       if (!res.ok) {
         const data = await res.json();
-        toast.error(data.error || 'Falha ao definir a conexão principal');
+        toast.error(data.error || t('settings.waRoster.primaryError'));
         return;
       }
-      toast.success('Conexão principal atualizada. Disparos e Modelos vão usar esse número.');
+      toast.success(t('settings.waRoster.primaryUpdated'));
       await fetchRoster();
     } catch {
-      toast.error('Falha ao definir a conexão principal');
+      toast.error(t('settings.waRoster.primaryError'));
     } finally {
       setPromoting(null);
     }
@@ -130,20 +132,18 @@ export function WhatsAppConfig() {
   return (
     <div className="mt-4 space-y-4">
       <div>
-        <h3 className="text-white font-medium">Conexões de WhatsApp</h3>
+        <h3 className="text-white font-medium">{t('settings.waRoster.title')}</h3>
         <p className="text-sm text-slate-400">
-          Cada integrante do time conecta o próprio número de WhatsApp. O
-          número marcado como{' '}
-          <Star className="inline size-3 -mt-0.5 text-amber-400" /> Principal
-          é o usado nos Disparos e nos Modelos de mensagem, independente de
-          quem é dono de um lead específico.
+          {t('settings.waRoster.introStart')}{' '}
+          <Star className="inline size-3 -mt-0.5 text-amber-400" /> {t('settings.waRoster.primary')}{' '}
+          {t('settings.waRoster.introEnd')}
         </p>
       </div>
 
       <Card className="bg-slate-900 border-slate-700 ring-0 ring-transparent">
         <CardContent className="p-0 divide-y divide-slate-800">
           {members.length === 0 ? (
-            <p className="p-4 text-sm text-slate-500">Ainda não tem ninguém no time.</p>
+            <p className="p-4 text-sm text-slate-500">{t('settings.waRoster.empty')}</p>
           ) : (
             members.map((m) => {
               const conn = connectionByUser.get(m.user_id);
@@ -151,7 +151,7 @@ export function WhatsAppConfig() {
               return (
                 <div
                   key={m.user_id}
-                  className="flex items-center justify-between gap-3 p-4"
+                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Avatar className="size-9 bg-slate-800 border border-slate-700">
@@ -161,8 +161,8 @@ export function WhatsAppConfig() {
                     </Avatar>
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-white truncate">
-                        {m.full_name || m.email || 'Sem nome'}
-                        {isSelf && <span className="text-slate-500 font-normal"> (você)</span>}
+                        {m.full_name || m.email || t('settings.members.unnamed')}
+                        {isSelf && <span className="text-slate-500 font-normal"> {t('settings.waRoster.youSuffix')}</span>}
                       </p>
                       <p className="text-xs text-slate-500 truncate flex items-center gap-1">
                         {conn ? (
@@ -171,29 +171,29 @@ export function WhatsAppConfig() {
                             {conn.phone_number_id}
                           </>
                         ) : (
-                          'Não conectado'
+                          t('settings.waRoster.notConnected')
                         )}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                     {conn?.is_primary && (
                       <Badge className="bg-amber-500/10 text-amber-300 border-amber-500/30 gap-1">
                         <Star className="size-3" />
-                        Principal
+                        {t('settings.waRoster.primary')}
                       </Badge>
                     )}
                     {conn ? (
                       conn.status === 'connected' ? (
                         <Badge className="bg-primary/10 text-primary border-primary/30 gap-1">
                           <CheckCircle2 className="size-3" />
-                          Conectado
+                          {t('settings.connected')}
                         </Badge>
                       ) : (
                         <Badge className="bg-red-500/10 text-red-300 border-red-500/30 gap-1">
                           <XCircle className="size-3" />
-                          Desconectado
+                          {t('settings.disconnected')}
                         </Badge>
                       )
                     ) : null}
@@ -208,18 +208,18 @@ export function WhatsAppConfig() {
                         {promoting === m.user_id ? (
                           <Loader2 className="size-3.5 animate-spin" />
                         ) : (
-                          'Tornar principal'
+                          t('settings.waRoster.makePrimary')
                         )}
                       </Button>
                     )}
                     <Button
                       size="sm"
                       onClick={() =>
-                        setSelected({ userId: m.user_id, label: m.full_name || m.email || 'este integrante' })
+                        setSelected({ userId: m.user_id, label: m.full_name || m.email || t('settings.members.thisTeammate') })
                       }
                       className="bg-primary hover:bg-primary/90 text-primary-foreground"
                     >
-                      {conn ? 'Gerenciar' : 'Conectar'}
+                      {conn ? t('settings.waRoster.manage') : t('settings.connect')}
                     </Button>
                   </div>
                 </div>

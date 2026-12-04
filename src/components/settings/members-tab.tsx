@@ -60,6 +60,9 @@ import {
 import { RequireRole } from '@/components/auth/require-role';
 import { PasswordResetDialog } from '@/components/auth/password-reset-dialog';
 import { useAuth } from '@/hooks/use-auth';
+import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
+import { formatDate } from '@/lib/format';
 import type { AccountRole } from '@/lib/auth/roles';
 import { InviteMemberDialog } from './invite-member-dialog';
 import { LeadVisibilityGrantsPanel } from './lead-visibility-grants-panel';
@@ -83,10 +86,11 @@ interface Invitation {
 
 // Editable roles in the inline dropdown. Owner is never an option —
 // promotions go through the (deferred) Transfer Ownership flow.
-const EDITABLE_ROLES: { value: AccountRole; label: string; hint: string }[] = [
-  { value: 'admin', label: 'Admin', hint: 'Manage members + everything' },
-  { value: 'agent', label: 'Agent', hint: 'Use features; no settings' },
-  { value: 'viewer', label: 'Viewer', hint: 'Read-only across the app' },
+// Rótulos são chaves do dicionário, traduzidas no render com t().
+const EDITABLE_ROLES: { value: AccountRole; label: DictKey }[] = [
+  { value: 'admin', label: 'settings.role.admin' },
+  { value: 'agent', label: 'settings.role.agent' },
+  { value: 'viewer', label: 'settings.role.viewer' },
 ];
 
 // Per-role chip metadata. The colour scale runs amber (owner —
@@ -97,52 +101,46 @@ const EDITABLE_ROLES: { value: AccountRole; label: string; hint: string }[] = [
 // into a shared module.
 const ROLE_CHIP: Record<
   AccountRole,
-  { icon: typeof Crown; label: string; className: string }
+  { icon: typeof Crown; label: DictKey; className: string }
 > = {
   owner: {
     icon: Crown,
-    label: 'Owner',
+    label: 'settings.role.owner',
     className:
       'border-amber-500/40 bg-amber-500/10 text-amber-300',
   },
   admin: {
     icon: Shield,
-    label: 'Admin',
+    label: 'settings.role.admin',
     className: 'border-primary/40 bg-primary/10 text-primary',
   },
   agent: {
     icon: UserCog,
-    label: 'Agent',
+    label: 'settings.role.agent',
     className: 'border-slate-700 bg-slate-800 text-slate-300',
   },
   viewer: {
     icon: UserIcon,
-    label: 'Viewer',
+    label: 'settings.role.viewer',
     className: 'border-slate-800 bg-slate-900 text-slate-500',
   },
 };
 
-function fmtDate(iso: string): string {
-  // Match the rest of the dashboard's locale-light formatting.
-  const d = new Date(iso);
-  return d.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
+type TFn = (key: DictKey, vars?: Record<string, string | number>) => string;
 
-function fmtExpiresIn(iso: string): string {
+function fmtExpiresIn(iso: string, t: TFn): string {
   const ms = new Date(iso).getTime() - Date.now();
-  if (ms <= 0) return 'expired';
+  if (ms <= 0) return t('settings.members.expired');
   const days = Math.floor(ms / (24 * 60 * 60 * 1000));
-  if (days >= 1) return `expires in ${days} day${days === 1 ? '' : 's'}`;
+  if (days >= 1)
+    return t(days === 1 ? 'settings.members.expiresInDay' : 'settings.members.expiresInDays', { n: days });
   const hours = Math.max(1, Math.floor(ms / (60 * 60 * 1000)));
-  return `expires in ${hours} hour${hours === 1 ? '' : 's'}`;
+  return t(hours === 1 ? 'settings.members.expiresInHour' : 'settings.members.expiresInHours', { n: hours });
 }
 
 export function MembersTab() {
   const { user, canManageMembers, accountRole } = useAuth();
+  const { t } = useTranslations();
 
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
@@ -166,7 +164,7 @@ export function MembersTab() {
 
       if (!mres.ok) {
         const payload = await mres.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to load members');
+        toast.error(payload.error || t('settings.members.loadError'));
         return;
       }
       const mdata = (await mres.json()) as { members: Member[] };
@@ -175,7 +173,7 @@ export function MembersTab() {
       if (ires) {
         if (!ires.ok) {
           const payload = await ires.json().catch(() => ({}));
-          toast.error(payload.error || 'Failed to load invitations');
+          toast.error(payload.error || t('settings.members.loadInvitesError'));
           return;
         }
         const idata = (await ires.json()) as { invitations: Invitation[] };
@@ -185,11 +183,11 @@ export function MembersTab() {
       }
     } catch (err) {
       console.error('[MembersTab] load error:', err);
-      toast.error('Could not reach the server');
+      toast.error(t('settings.serverUnreachable'));
     } finally {
       setLoading(false);
     }
-  }, [canManageMembers]);
+  }, [canManageMembers, t]);
 
   useEffect(() => {
     void loadEverything();
@@ -225,10 +223,15 @@ export function MembersTab() {
           ),
         );
         const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to update role');
+        toast.error(payload.error || t('settings.members.roleError'));
         return;
       }
-      toast.success(`Updated ${member.full_name || 'member'} to ${nextRole}`);
+      toast.success(
+        t('settings.members.roleUpdated', {
+          name: member.full_name || t('settings.members.memberFallback'),
+          role: t(ROLE_CHIP[nextRole].label),
+        }),
+      );
     } catch (err) {
       // Same revert on network failure.
       setMembers((prev) =>
@@ -237,7 +240,7 @@ export function MembersTab() {
         ),
       );
       console.error('[MembersTab] role change error:', err);
-      toast.error('Could not reach the server');
+      toast.error(t('settings.serverUnreachable'));
     } finally {
       setPendingMemberAction(null);
     }
@@ -253,17 +256,21 @@ export function MembersTab() {
       );
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to remove member');
+        toast.error(payload.error || t('settings.members.removeError'));
         return;
       }
-      toast.success(`Removed ${removingMember.full_name || 'member'}`);
+      toast.success(
+        t('settings.members.removed', {
+          name: removingMember.full_name || t('settings.members.memberFallback'),
+        }),
+      );
       setMembers((prev) =>
         prev.filter((m) => m.user_id !== removingMember.user_id),
       );
       setRemovingMember(null);
     } catch (err) {
       console.error('[MembersTab] remove error:', err);
-      toast.error('Could not reach the server');
+      toast.error(t('settings.serverUnreachable'));
     } finally {
       setPendingMemberAction(null);
     }
@@ -276,14 +283,14 @@ export function MembersTab() {
       });
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to revoke invitation');
+        toast.error(payload.error || t('settings.members.revokeError'));
         return;
       }
-      toast.success('Invitation revoked');
+      toast.success(t('settings.members.revoked'));
       setInvitations((prev) => prev.filter((i) => i.id !== invite.id));
     } catch (err) {
       console.error('[MembersTab] revoke error:', err);
-      toast.error('Could not reach the server');
+      toast.error(t('settings.serverUnreachable'));
     }
   }
 
@@ -298,12 +305,11 @@ export function MembersTab() {
   return (
     <div className="space-y-6 mt-4">
       {/* Header + invite button */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-white">Account members</h2>
+          <h2 className="text-lg font-semibold text-white">{t('settings.members.title')}</h2>
           <p className="text-sm text-slate-400">
-            People with access to this account. Roles control what each
-            teammate can do.
+            {t('settings.members.subtitle')}
           </p>
         </div>
         <RequireRole min="admin">
@@ -312,7 +318,7 @@ export function MembersTab() {
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             <Plus className="size-4" />
-            Invite member
+            {t('settings.members.invite')}
           </Button>
         </RequireRole>
       </div>
@@ -343,7 +349,7 @@ export function MembersTab() {
                       {member.avatar_url ? (
                         <AvatarImage
                           src={member.avatar_url}
-                          alt={member.full_name || 'Member'}
+                          alt={member.full_name || t('settings.members.memberFallback')}
                         />
                       ) : null}
                       <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
@@ -356,11 +362,11 @@ export function MembersTab() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="truncate text-sm font-medium text-white">
-                          {member.full_name || 'Unnamed'}
+                          {member.full_name || t('settings.members.unnamed')}
                         </span>
                         {isSelf && (
                           <Badge className="bg-slate-800 text-slate-300 border-slate-700 text-[10px] uppercase tracking-wide">
-                            You
+                            {t('settings.members.you')}
                           </Badge>
                         )}
                       </div>
@@ -375,7 +381,7 @@ export function MembersTab() {
                   {/* Joined date stays desktop-only. The mobile row's
                       vertical density makes the joined date noise. */}
                   <div className="hidden sm:block text-right text-xs text-slate-500">
-                    Joined {fmtDate(member.joined_at)}
+                    {t('settings.members.joined', { date: formatDate(member.joined_at) })}
                   </div>
 
                   {/* Actions cluster. On mobile this is its own row
@@ -401,12 +407,14 @@ export function MembersTab() {
                           className="w-32 bg-slate-800 border-slate-700 text-slate-200"
                           disabled={isBusy}
                         >
-                          <SelectValue />
+                          <SelectValue>
+                            {(v: AccountRole) => (v ? t(ROLE_CHIP[v].label) : null)}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           {EDITABLE_ROLES.map((r) => (
                             <SelectItem key={r.value} value={r.value}>
-                              {r.label}
+                              {t(r.label)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -416,7 +424,7 @@ export function MembersTab() {
                         className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium ${roleMeta.className}`}
                       >
                         <RoleIcon className="size-3.5" />
-                        {roleMeta.label}
+                        {t(roleMeta.label)}
                       </span>
                     )}
 
@@ -438,7 +446,8 @@ export function MembersTab() {
                         <Button
                           variant="outline"
                           size="sm"
-                          title="Redefinir senha"
+                          title={t('settings.members.resetPassword')}
+                          aria-label={t('settings.members.resetPassword')}
                           onClick={() => setResettingMember(member)}
                           disabled={isBusy}
                           className="border-slate-700 text-slate-300 hover:bg-slate-800"
@@ -451,6 +460,8 @@ export function MembersTab() {
                         variant="outline"
                         size="sm"
                         onClick={() => setRemovingMember(member)}
+                        title={t('settings.members.removeTitle')}
+                        aria-label={t('settings.members.removeTitle')}
                         disabled={isBusy}
                         className="border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:border-red-500/60 hover:text-red-200"
                       >
@@ -471,7 +482,7 @@ export function MembersTab() {
           <div className="mb-2 flex items-center gap-2">
             <UsersRound className="size-4 text-slate-400" />
             <h3 className="text-sm font-semibold text-white">
-              Pending invitations
+              {t('settings.members.pending')}
             </h3>
             <Badge className="bg-slate-800 text-slate-400 border-slate-700">
               {invitations.length}
@@ -484,9 +495,7 @@ export function MembersTab() {
               looking for a button) keeps it from feeling like a bug. */}
           {invitations.length > 0 ? (
             <p className="mb-3 text-xs text-slate-500">
-              The plaintext invite URL is only shown once at creation
-              for security — to re-share, revoke the invite below and
-              create a new one.
+              {t('settings.members.pendingHint')}
             </p>
           ) : null}
 
@@ -495,11 +504,10 @@ export function MembersTab() {
               <CardContent className="flex flex-col items-center justify-center py-8 text-center">
                 <Mail className="size-6 text-slate-600" />
                 <p className="mt-2 text-sm text-slate-400">
-                  No pending invitations.
+                  {t('settings.members.noPending')}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Click <span className="text-slate-300">Invite member</span>{' '}
-                  above to generate a shareable link.
+                  {t('settings.members.noPendingHint', { button: t('settings.members.invite') })}
                 </p>
               </CardContent>
             </Card>
@@ -513,22 +521,22 @@ export function MembersTab() {
                     return (
                     <li
                       key={inv.id}
-                      className="flex items-center gap-4 px-4 py-3"
+                      className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap sm:gap-4"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-white">
-                            {inv.label || 'Untitled invite'}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="break-words text-sm font-medium text-white">
+                            {inv.label || t('settings.members.untitledInvite')}
                           </span>
                           <span
                             className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${inviteRoleMeta.className}`}
                           >
                             <InviteRoleIcon className="size-3" />
-                            {inviteRoleMeta.label}
+                            {t(inviteRoleMeta.label)}
                           </span>
                         </div>
                         <p className="mt-0.5 text-xs text-slate-500">
-                          Created {fmtDate(inv.created_at)} · {fmtExpiresIn(inv.expires_at)}
+                          {t('settings.members.createdOn', { date: formatDate(inv.created_at) })} · {fmtExpiresIn(inv.expires_at, t)}
                         </p>
                       </div>
 
@@ -543,7 +551,7 @@ export function MembersTab() {
                         className="border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:border-red-500/60 hover:text-red-200"
                       >
                         <MailX className="size-4" />
-                        Revoke
+                        {t('settings.members.revoke')}
                       </Button>
                     </li>
                     );
@@ -577,7 +585,7 @@ export function MembersTab() {
           if (!o) setResettingMember(null);
         }}
         endpoint={`/api/account/members/${resettingMember?.user_id ?? ''}/password-reset`}
-        targetName={resettingMember?.full_name || resettingMember?.email || 'o membro'}
+        targetName={resettingMember?.full_name || resettingMember?.email || t('settings.members.memberFallback')}
       />
 
       <Dialog
@@ -586,20 +594,18 @@ export function MembersTab() {
           if (!open) setRemovingMember(null);
         }}
       >
-        <DialogContent className="bg-slate-900 border-slate-700 sm:max-w-sm">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto bg-slate-900 border-slate-700 sm:max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-white">
               <AlertTriangle className="size-4 text-amber-400" />
-              Remove member
+              {t('settings.members.removeTitle')}
             </DialogTitle>
             <DialogDescription className="text-slate-400">
-              Remove{' '}
+              {t('settings.members.removeBodyStart')}{' '}
               <span className="font-medium text-slate-300">
-                {removingMember?.full_name || 'this teammate'}
+                {removingMember?.full_name || t('settings.members.thisTeammate')}
               </span>{' '}
-              from the account? They&apos;ll be signed out of this account
-              and given a fresh personal account on their next sign-in. Their
-              login isn&apos;t deleted.
+              {t('settings.members.removeBodyEnd')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="bg-slate-900 border-slate-700">
@@ -608,7 +614,7 @@ export function MembersTab() {
               onClick={() => setRemovingMember(null)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancel
+              {t('settings.cancel')}
             </Button>
             <Button
               onClick={handleRemove}
@@ -618,10 +624,10 @@ export function MembersTab() {
               {pendingMemberAction ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Removing...
+                  {t('settings.members.removing')}
                 </>
               ) : (
-                'Remove member'
+                t('settings.members.removeTitle')
               )}
             </Button>
           </DialogFooter>

@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { GitBranch } from 'lucide-react';
+import { useTranslations } from '@/hooks/use-translations';
 
 /** `pipelineId: null` means "claim, but leave the deal where it is". */
 export type ClaimPipelineChoice =
@@ -34,6 +35,7 @@ const KEEP = '__keep__';
 export function useClaimPipelinePicker() {
   const supabase = createClient();
   const { profile } = useAuth();
+  const { t } = useTranslations();
   const profileId = profile?.id;
 
   const [open, setOpen] = useState(false);
@@ -81,10 +83,10 @@ export function useClaimPipelinePicker() {
         if (!next) settle({ cancelled: true });
       }}
     >
-      <DialogContent className="border-slate-700 bg-slate-900 sm:max-w-sm">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto border-slate-700 bg-slate-900 sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="text-white">
-            Para qual funil vai esse lead?
+            {t('pipelines.claim.title')}
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-2 py-2">
@@ -104,7 +106,9 @@ export function useClaimPipelinePicker() {
               <GitBranch className="text-primary h-3.5 w-3.5" />
               <span className="flex-1">{p.name}</span>
               {p.id === currentPipelineId && (
-                <span className="text-xs text-slate-500">atual</span>
+                <span className="text-xs text-slate-500">
+                  {t('pipelines.claim.current')}
+                </span>
               )}
             </label>
           ))}
@@ -118,7 +122,7 @@ export function useClaimPipelinePicker() {
                 onChange={() => setSelected(KEEP)}
                 className="accent-primary"
               />
-              <span className="flex-1">Manter no funil atual</span>
+              <span className="flex-1">{t('pipelines.claim.keep')}</span>
             </label>
           )}
         </div>
@@ -128,7 +132,7 @@ export function useClaimPipelinePicker() {
             onClick={() => settle({ cancelled: true })}
             className="border-slate-700 text-slate-300 hover:bg-slate-800"
           >
-            Cancelar
+            {t('pipelines.claim.cancel')}
           </Button>
           <Button
             onClick={() =>
@@ -142,7 +146,7 @@ export function useClaimPipelinePicker() {
             }
             className="bg-primary text-primary-foreground hover:bg-primary/90"
           >
-            Assumir
+            {t('pipelines.claim.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

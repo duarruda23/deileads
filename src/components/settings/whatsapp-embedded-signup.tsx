@@ -25,6 +25,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useTranslations } from '@/hooks/use-translations';
+import { tStatic } from '@/lib/i18n/t';
 
 const APP_ID = process.env.NEXT_PUBLIC_META_APP_ID;
 const CONFIG_ID = process.env.NEXT_PUBLIC_META_ES_CONFIG_ID;
@@ -73,7 +75,7 @@ function loadFacebookSdk(appId: string): Promise<FacebookSdk> {
     script.crossOrigin = 'anonymous';
     script.onerror = () => {
       sdkPromise = null;
-      reject(new Error('Não foi possível carregar o SDK do Facebook (bloqueador de anúncios?).'));
+      reject(new Error(tStatic('settings.wa.es.sdkBlocked')));
     };
     document.body.appendChild(script);
   });
@@ -88,6 +90,7 @@ interface Props {
 }
 
 export function WhatsAppEmbeddedSignup({ targetUserId, onConnected }: Props) {
+  const { t } = useTranslations();
   const [busy, setBusy] = useState(false);
   const codeRef = useRef<string | null>(null);
   const sessionRef = useRef<Extract<SessionEvent, { phone_number_id: string }> | null>(null);
@@ -121,32 +124,35 @@ export function WhatsAppEmbeddedSignup({ targetUserId, onConnected }: Props) {
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || 'Falha ao concluir a conexão com a Meta');
+        toast.error(data.error || t('settings.wa.es.finishError'));
         return;
       }
       const name = data.phone_info?.verified_name;
       if (data.coexistence) {
         toast.success(
-          `${name ? `${name} conectado` : 'WhatsApp conectado'} sem sair do app WhatsApp Business.` +
+          (name
+            ? t('settings.wa.es.coexConnectedName', { name })
+            : t('settings.wa.es.coexConnected')) +
+            ' ' +
             (data.sync?.error
-              ? ' A importação de contatos/histórico falhou — veja o status abaixo.'
-              : ' Contatos e histórico estão sendo importados.'),
+              ? t('settings.wa.es.syncFailed')
+              : t('settings.wa.es.syncing')),
           { duration: 10000 },
         );
       } else {
         toast.success(
-          'Número conectado. Falta registrar com o PIN de 6 dígitos — veja o status de registro abaixo.',
+          t('settings.wa.es.needsPin'),
           { duration: 10000 },
         );
       }
       onConnected?.();
     } catch (err) {
       console.error('embedded-signup finish failed:', err);
-      toast.error('Falha ao concluir a conexão com a Meta');
+      toast.error(t('settings.wa.es.finishError'));
     } finally {
       reset();
     }
-  }, [onConnected, reset, targetUserId]);
+  }, [onConnected, reset, targetUserId, t]);
 
   useEffect(() => {
     if (!configured) return;
@@ -161,12 +167,12 @@ export function WhatsAppEmbeddedSignup({ targetUserId, onConnected }: Props) {
       if (payload?.type !== 'WA_EMBEDDED_SIGNUP' || !payload.data) return;
       const data = payload.data;
       if (data.event === 'CANCEL') {
-        toast.message('Conexão cancelada antes de terminar.');
+        toast.message(t('settings.wa.es.cancelled'));
         reset();
         return;
       }
       if (data.event === 'ERROR') {
-        toast.error(data.error_message || 'A Meta retornou um erro no fluxo de conexão.');
+        toast.error(data.error_message || t('settings.wa.es.metaError'));
         reset();
         return;
       }
@@ -177,7 +183,7 @@ export function WhatsAppEmbeddedSignup({ targetUserId, onConnected }: Props) {
     }
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [configured, finish, reset]);
+  }, [configured, finish, reset, t]);
 
   async function handleClick() {
     if (!APP_ID || !CONFIG_ID) return;
@@ -187,7 +193,7 @@ export function WhatsAppEmbeddedSignup({ targetUserId, onConnected }: Props) {
     try {
       FB = await loadFacebookSdk(APP_ID);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Falha ao carregar o SDK do Facebook');
+      toast.error(err instanceof Error ? err.message : t('settings.wa.es.sdkError'));
       setBusy(false);
       return;
     }
@@ -220,11 +226,9 @@ export function WhatsAppEmbeddedSignup({ targetUserId, onConnected }: Props) {
   return (
     <div className="rounded-lg border border-slate-700 bg-slate-900 p-4 space-y-3">
       <div>
-        <p className="text-white font-medium">Conectar o WhatsApp Business do celular</p>
+        <p className="text-white font-medium">{t('settings.wa.es.title')}</p>
         <p className="text-sm text-slate-400">
-          Mantém o número funcionando no app WhatsApp Business e liga ele ao Deileads
-          (coexistência). No pop-up da Meta, escolha conectar o app existente e leia o
-          QR code no celular. Não precisa copiar ID, token nem PIN.
+          {t('settings.wa.es.body')}
         </p>
       </div>
       <Button
@@ -233,12 +237,11 @@ export function WhatsAppEmbeddedSignup({ targetUserId, onConnected }: Props) {
         className="bg-primary hover:bg-primary/90 text-primary-foreground"
       >
         {busy ? <Loader2 className="size-4 animate-spin" /> : <Smartphone className="size-4" />}
-        {busy ? 'Aguardando a Meta...' : 'Conectar com a Meta'}
+        {busy ? t('settings.wa.es.waiting') : t('settings.wa.es.connect')}
       </Button>
       {!configured && (
         <p className="text-xs text-amber-300/80">
-          Indisponível: faltam NEXT_PUBLIC_META_APP_ID e NEXT_PUBLIC_META_ES_CONFIG_ID no
-          ambiente. Enquanto isso, use a configuração manual abaixo.
+          {t('settings.wa.es.unavailable')}
         </p>
       )}
     </div>

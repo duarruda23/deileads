@@ -6,6 +6,7 @@ import { Loader2, Plus, RefreshCw, Tag as TagIcon, Trash2 } from 'lucide-react';
 
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useTranslations } from '@/hooks/use-translations';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -46,6 +47,7 @@ const UNGROUPED = '__none__';
  */
 export function HotmartProducts() {
   const supabase = createClient();
+  const { t } = useTranslations();
   const { accountId, loading: authLoading } = useAuth();
 
   const [loading, setLoading] = useState(true);
@@ -90,7 +92,7 @@ export function HotmartProducts() {
       setTags(tagsRes.data ?? []);
     } catch (err) {
       console.error('[HotmartProducts] load error:', err);
-      toast.error('Failed to load Hotmart products');
+      toast.error(t('settings.hotmartProducts.loadError'));
     } finally {
       setLoading(false);
     }
@@ -110,13 +112,13 @@ export function HotmartProducts() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        toast.error(payload.error || 'Failed to sync Hotmart products');
+        toast.error(payload.error || t('settings.hotmartProducts.syncError'));
         return;
       }
       toast.success(
         payload.synced === 0
-          ? 'Sincronizado — nenhum produto encontrado na Hotmart'
-          : `${payload.synced} produto(s) sincronizado(s)`,
+          ? t('settings.hotmartProducts.syncedNone')
+          : t('settings.hotmartProducts.synced', { n: payload.synced }),
       );
       await load();
     } finally {
@@ -126,7 +128,7 @@ export function HotmartProducts() {
 
   async function createGroup() {
     if (!newGroupName.trim() || !accountId) {
-      toast.error('Dê um nome pro produto correlacionado');
+      toast.error(t('settings.hotmartProducts.nameRequired'));
       return;
     }
     setCreatingGroup(true);
@@ -136,13 +138,13 @@ export function HotmartProducts() {
         name: newGroupName.trim(),
       });
       if (error) throw error;
-      toast.success('Produto correlacionado criado');
+      toast.success(t('settings.hotmartProducts.groupCreated'));
       setGroupDialogOpen(false);
       setNewGroupName('');
       await load();
     } catch (err) {
       console.error('[HotmartProducts] createGroup error:', err);
-      toast.error('Failed to create product group');
+      toast.error(t('settings.hotmartProducts.groupCreateError'));
     } finally {
       setCreatingGroup(false);
     }
@@ -160,7 +162,7 @@ export function HotmartProducts() {
       );
     } catch (err) {
       console.error('[HotmartProducts] setGroupTag error:', err);
-      toast.error('Failed to update the group’s tag');
+      toast.error(t('settings.hotmartProducts.groupTagError'));
     }
   }
 
@@ -176,7 +178,7 @@ export function HotmartProducts() {
       );
     } catch (err) {
       console.error('[HotmartProducts] setProductGroup error:', err);
-      toast.error('Failed to move the product');
+      toast.error(t('settings.hotmartProducts.moveError'));
     }
   }
 
@@ -189,14 +191,14 @@ export function HotmartProducts() {
         .delete()
         .eq('id', groupToDelete.id);
       if (error) throw error;
-      toast.success('Produto correlacionado removido');
+      toast.success(t('settings.hotmartProducts.groupDeleted'));
       setGroupToDelete(null);
       // Members fall back to group_id = NULL via ON DELETE SET NULL —
       // refetch instead of patching state by hand so that shows up.
       await load();
     } catch (err) {
       console.error('[HotmartProducts] deleteGroup error:', err);
-      toast.error('Failed to delete product group');
+      toast.error(t('settings.hotmartProducts.groupDeleteError'));
     } finally {
       setDeletingGroup(false);
     }
@@ -213,8 +215,8 @@ export function HotmartProducts() {
   return (
     <div className="space-y-5">
       <Card className="border-slate-700 bg-slate-900 ring-0">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-white">Produtos e correlação</CardTitle>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+          <CardTitle className="text-white">{t('settings.hotmartProducts.title')}</CardTitle>
           <Button
             onClick={syncProducts}
             disabled={syncing}
@@ -226,16 +228,13 @@ export function HotmartProducts() {
             ) : (
               <RefreshCw className="size-4" />
             )}
-            Sincronizar produtos
+            {t('settings.hotmartProducts.sync')}
           </Button>
         </CardHeader>
         <CardContent className="space-y-6">
           {products.length === 0 ? (
             <p className="text-sm text-slate-400">
-              Nenhum produto ainda. Clique em &quot;Sincronizar produtos&quot;
-              pra trazer o catálogo real da sua conta Hotmart (precisa das
-              credenciais de API salvas acima) — ou espere a primeira venda
-              cair, que o produto aparece sozinho aqui.
+              {t('settings.hotmartProducts.empty')}
             </p>
           ) : (
             <div className="space-y-4">
@@ -243,7 +242,7 @@ export function HotmartProducts() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Label className="text-slate-300">
-                    Produtos correlacionados
+                    {t('settings.hotmartProducts.groups')}
                   </Label>
                   <Button
                     type="button"
@@ -253,14 +252,12 @@ export function HotmartProducts() {
                     className="border-slate-700 text-slate-300 hover:bg-slate-800"
                   >
                     <Plus className="size-3.5" />
-                    Novo grupo
+                    {t('settings.hotmartProducts.newGroup')}
                   </Button>
                 </div>
                 {groups.length === 0 ? (
                   <p className="text-xs text-slate-500">
-                    Crie um grupo pra cada produto lógico (ex: &quot;Desafio&quot;)
-                    e depois arraste os produtos reais da Hotmart pra dentro
-                    dele mais abaixo.
+                    {t('settings.hotmartProducts.groupsEmpty')}
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -269,32 +266,35 @@ export function HotmartProducts() {
                         key={group.id}
                         className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/40 p-3"
                       >
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
                           <TagIcon className="size-4 text-slate-500" />
                           <span className="text-sm font-medium text-white">
                             {group.name}
                           </span>
                           <span className="text-xs text-slate-500">
-                            (
-                            {
-                              products.filter((p) => p.group_id === group.id)
-                                .length
-                            }{' '}
-                            produto(s))
+                            {t('settings.hotmartProducts.productCount', {
+                              n: products.filter((p) => p.group_id === group.id).length,
+                            })}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex w-full items-center gap-2 sm:w-auto">
                           <Select
                             value={group.tag_id ?? UNGROUPED}
                             onValueChange={(v) =>
                               setGroupTag(group.id, v === UNGROUPED ? null : v)
                             }
                           >
-                            <SelectTrigger className="h-8 w-44 border-slate-700 bg-slate-800 text-xs text-white">
-                              <SelectValue placeholder="Sem tag" />
+                            <SelectTrigger className="h-8 w-full border-slate-700 bg-slate-800 text-xs text-white sm:w-44">
+                              <SelectValue placeholder={t('settings.hotmartProducts.noTag')}>
+                                {(v: string) =>
+                                  !v || v === UNGROUPED
+                                    ? t('settings.hotmartProducts.noTag')
+                                    : (tags.find((tg) => tg.id === v)?.name ?? v)
+                                }
+                              </SelectValue>
                             </SelectTrigger>
                             <SelectContent className="border-slate-700 bg-slate-900 text-white">
-                              <SelectItem value={UNGROUPED}>Sem tag</SelectItem>
+                              <SelectItem value={UNGROUPED}>{t('settings.hotmartProducts.noTag')}</SelectItem>
                               {tags.map((tag) => (
                                 <SelectItem key={tag.id} value={tag.id}>
                                   {tag.name}
@@ -307,6 +307,7 @@ export function HotmartProducts() {
                             size="icon"
                             variant="ghost"
                             onClick={() => setGroupToDelete(group)}
+                            aria-label={t('settings.hotmartProducts.remove')}
                             className="size-8 text-red-400 hover:bg-red-500/10 hover:text-red-300"
                           >
                             <Trash2 className="size-4" />
@@ -316,8 +317,7 @@ export function HotmartProducts() {
                     ))}
                     {tags.length === 0 && (
                       <p className="text-xs text-amber-400">
-                        Você ainda não tem nenhuma tag criada — crie uma na
-                        aba Tags antes de linkar um grupo a ela.
+                        {t('settings.hotmartProducts.noTags')}
                       </p>
                     )}
                   </div>
@@ -327,7 +327,7 @@ export function HotmartProducts() {
               {/* ---- Catálogo real ---- */}
               <div className="space-y-2">
                 <Label className="text-slate-300">
-                  Catálogo Hotmart ({products.length})
+                  {t('settings.hotmartProducts.catalog', { n: products.length })}
                 </Label>
                 <div className="divide-y divide-slate-800 rounded-lg border border-slate-800">
                   {products.map((product) => (
@@ -342,7 +342,7 @@ export function HotmartProducts() {
                         <p className="text-xs text-slate-500">
                           Hotmart #{product.hotmart_product_id}
                           {!product.synced_at &&
-                            ' — visto numa venda, ainda não confirmado pela sincronização'}
+                            t('settings.hotmartProducts.seenInSale')}
                         </p>
                       </div>
                       <Select
@@ -354,11 +354,17 @@ export function HotmartProducts() {
                           )
                         }
                       >
-                        <SelectTrigger className="h-8 w-48 shrink-0 border-slate-700 bg-slate-800 text-xs text-white">
-                          <SelectValue placeholder="Sem grupo" />
+                        <SelectTrigger className="h-8 w-full shrink-0 border-slate-700 bg-slate-800 text-xs text-white sm:w-48">
+                          <SelectValue placeholder={t('settings.hotmartProducts.noGroup')}>
+                            {(v: string) =>
+                              !v || v === UNGROUPED
+                                ? t('settings.hotmartProducts.noGroup')
+                                : (groups.find((g) => g.id === v)?.name ?? v)
+                            }
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent className="border-slate-700 bg-slate-900 text-white">
-                          <SelectItem value={UNGROUPED}>Sem grupo</SelectItem>
+                          <SelectItem value={UNGROUPED}>{t('settings.hotmartProducts.noGroup')}</SelectItem>
                           {groups.map((group) => (
                             <SelectItem key={group.id} value={group.id}>
                               {group.name}
@@ -377,20 +383,19 @@ export function HotmartProducts() {
 
       {/* New group dialog */}
       <Dialog open={groupDialogOpen} onOpenChange={setGroupDialogOpen}>
-        <DialogContent className="border-slate-700 bg-slate-900 sm:max-w-sm">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto border-slate-700 bg-slate-900 sm:max-w-sm">
           <DialogHeader>
             <DialogTitle className="text-white">
-              Novo produto correlacionado
+              {t('settings.hotmartProducts.newGroupTitle')}
             </DialogTitle>
             <DialogDescription className="text-slate-400">
-              Um nome pra agrupar produtos da Hotmart que são, na prática, a
-              mesma coisa (ex: variações de preço da mesma oferta).
+              {t('settings.hotmartProducts.newGroupBody')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 py-2">
-            <Label className="text-slate-300">Nome</Label>
+            <Label className="text-slate-300">{t('settings.name')}</Label>
             <Input
-              placeholder="ex: Desafio"
+              placeholder={t('settings.hotmartProducts.namePlaceholder')}
               value={newGroupName}
               onChange={(e) => setNewGroupName(e.target.value)}
               className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
@@ -405,7 +410,7 @@ export function HotmartProducts() {
               onClick={() => setGroupDialogOpen(false)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancelar
+              {t('settings.cancel')}
             </Button>
             <Button
               onClick={createGroup}
@@ -413,7 +418,7 @@ export function HotmartProducts() {
               className="bg-primary text-primary-foreground hover:bg-primary/90"
             >
               {creatingGroup && <Loader2 className="size-4 animate-spin" />}
-              Criar
+              {t('settings.create')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -424,14 +429,13 @@ export function HotmartProducts() {
         open={!!groupToDelete}
         onOpenChange={(open) => !open && setGroupToDelete(null)}
       >
-        <DialogContent className="border-slate-700 bg-slate-900 sm:max-w-sm">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto border-slate-700 bg-slate-900 sm:max-w-sm">
           <DialogHeader>
             <DialogTitle className="text-white">
-              Remover &quot;{groupToDelete?.name}&quot;?
+              {t('settings.hotmartProducts.deleteTitle', { name: groupToDelete?.name ?? '' })}
             </DialogTitle>
             <DialogDescription className="text-slate-400">
-              Os produtos Hotmart ligados a esse grupo voltam pra &quot;Sem
-              grupo&quot; — nenhum produto é apagado do catálogo.
+              {t('settings.hotmartProducts.deleteBody')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="border-slate-700 bg-slate-900">
@@ -440,7 +444,7 @@ export function HotmartProducts() {
               onClick={() => setGroupToDelete(null)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancelar
+              {t('settings.cancel')}
             </Button>
             <Button
               onClick={deleteGroup}
@@ -448,7 +452,7 @@ export function HotmartProducts() {
               className="bg-red-600 text-white hover:bg-red-700"
             >
               {deletingGroup && <Loader2 className="size-4 animate-spin" />}
-              Remover
+              {t('settings.hotmartProducts.remove')}
             </Button>
           </DialogFooter>
         </DialogContent>

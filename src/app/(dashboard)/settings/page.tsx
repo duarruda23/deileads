@@ -93,23 +93,24 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white">Settings</h1>
+        <h1 className="text-2xl font-bold text-white">{t('settings.title')}</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Manage your profile, WhatsApp® integration, message templates, and
-          tags.
+          {t('settings.subtitle')}
         </p>
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => onChange(v as TabValue)}>
-        <TabsList className="border border-slate-700 bg-slate-900">
+      <Tabs value={tab} onValueChange={(v) => onChange(v as TabValue)} className="min-w-0">
+        {/* No celular a barra de abas rola na horizontal em vez de estourar a página. */}
+        <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1">
+        <TabsList className="w-max border border-slate-700 bg-slate-900">
           <TabsTrigger
             value="profile"
             className="data-active:text-primary text-slate-400 data-active:bg-slate-800"
           >
             <User className="size-4" />
-            Profile
+            {t('settings.tab.profile')}
           </TabsTrigger>
           {canEditSettings && (
             <TabsTrigger
@@ -117,7 +118,7 @@ export default function SettingsPage() {
               className="data-active:text-primary text-slate-400 data-active:bg-slate-800"
             >
               <Settings className="size-4" />
-              WhatsApp Config
+              {t('settings.tab.whatsapp')}
             </TabsTrigger>
           )}
           {canEditSettings && (
@@ -135,7 +136,7 @@ export default function SettingsPage() {
               className="data-active:text-primary text-slate-400 data-active:bg-slate-800"
             >
               <MessageSquare className="size-4" />
-              Templates
+              {t('settings.tab.templates')}
             </TabsTrigger>
           )}
           {canEditSettings && (
@@ -144,7 +145,7 @@ export default function SettingsPage() {
               className="data-active:text-primary text-slate-400 data-active:bg-slate-800"
             >
               <Tag className="size-4" />
-              Tags
+              {t('settings.tab.tags')}
             </TabsTrigger>
           )}
           {canEditSettings && (
@@ -153,7 +154,7 @@ export default function SettingsPage() {
               className="data-active:text-primary text-slate-400 data-active:bg-slate-800"
             >
               <KeyRound className="size-4" />
-              Site Intake
+              {t('settings.tab.siteIntake')}
             </TabsTrigger>
           )}
           {canEditSettings && (
@@ -171,7 +172,7 @@ export default function SettingsPage() {
               className="data-active:text-primary text-slate-400 data-active:bg-slate-800"
             >
               <SlidersHorizontal className="size-4" />
-              Custom Fields
+              {t('settings.tab.customFields')}
             </TabsTrigger>
           )}
           {canEditSettings && (
@@ -180,7 +181,7 @@ export default function SettingsPage() {
               className="data-active:text-primary text-slate-400 data-active:bg-slate-800"
             >
               <Coins className="size-4" />
-              Deals
+              {t('settings.tab.deals')}
             </TabsTrigger>
           )}
           <TabsTrigger
@@ -188,16 +189,17 @@ export default function SettingsPage() {
             className="data-active:text-primary text-slate-400 data-active:bg-slate-800"
           >
             <Palette className="size-4" />
-            Appearance
+            {t('settings.tab.appearance')}
           </TabsTrigger>
           <TabsTrigger
             value="members"
             className="data-active:text-primary text-slate-400 data-active:bg-slate-800"
           >
             <UsersRound className="size-4" />
-            Members
+            {t('settings.tab.members')}
           </TabsTrigger>
         </TabsList>
+        </div>
 
         <TabsContent value="profile" className="space-y-6">
           <ProfileForm />

@@ -22,6 +22,14 @@ import {
   Loader2,
 } from "lucide-react";
 import { extractVariableIndices } from "@/lib/whatsapp/template-validators";
+import { useTranslations } from "@/hooks/use-translations";
+import type { DictKey } from "@/lib/i18n/dictionaries";
+
+const CATEGORY_KEYS: Record<string, DictKey> = {
+  MARKETING: "inbox.template.category.MARKETING",
+  UTILITY: "inbox.template.category.UTILITY",
+  AUTHENTICATION: "inbox.template.category.AUTHENTICATION",
+};
 
 export interface TemplateSendValues {
   body: string[];
@@ -78,6 +86,7 @@ export function TemplatePicker({
   onOpenChange,
   onSelect,
 }: TemplatePickerProps) {
+  const { t: tr } = useTranslations();
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<MessageTemplate | null>(null);
@@ -183,16 +192,16 @@ export function TemplatePicker({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="border-slate-700 bg-slate-900 sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto border-slate-700 bg-slate-900 sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-white">
-            <LayoutTemplate className="h-4 w-4 text-primary" />
-            {selected ? selected.name : "Send template"}
+          <DialogTitle className="flex min-w-0 items-center gap-2 break-all text-white">
+            <LayoutTemplate className="h-4 w-4 shrink-0 text-primary" />
+            {selected ? selected.name : tr("inbox.template.send")}
           </DialogTitle>
           <DialogDescription className="text-slate-400">
             {selected
-              ? "Fill in the placeholders to render this template. Meta requires every variable to be set."
-              : "Pick an approved WhatsApp template to send to this contact."}
+              ? tr("inbox.template.fillDescription")
+              : tr("inbox.template.pickDescription")}
           </DialogDescription>
         </DialogHeader>
 
@@ -204,10 +213,9 @@ export function TemplatePicker({
               </div>
             ) : templates.length === 0 ? (
               <div className="rounded-md border border-slate-800 bg-slate-950/50 p-6 text-center">
-                <p className="text-sm text-slate-300">No approved templates</p>
+                <p className="text-sm text-slate-300">{tr("inbox.template.noneApproved")}</p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Approve a template in Meta WhatsApp Manager, then sync it
-                  from Settings → Templates.
+                  {tr("inbox.template.noneApprovedHint")}
                 </p>
               </div>
             ) : (
@@ -221,11 +229,11 @@ export function TemplatePicker({
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-medium text-white">
+                        <p className="min-w-0 truncate text-sm font-medium text-white">
                           {t.name}
                         </p>
                         <Badge className="border border-primary/30 bg-primary/20 text-[10px] text-primary">
-                          {t.category}
+                          {CATEGORY_KEYS[t.category] ? tr(CATEGORY_KEYS[t.category]) : t.category}
                         </Badge>
                         {t.language && (
                           <span className="text-[10px] uppercase text-slate-500">
@@ -246,8 +254,8 @@ export function TemplatePicker({
         ) : (
           <div className="space-y-3">
             <div className="rounded-md border border-slate-800 bg-slate-950/50 p-3">
-              <p className="mb-1 text-xs text-slate-400">Preview</p>
-              <p className="whitespace-pre-wrap text-sm text-slate-200">
+              <p className="mb-1 text-xs text-slate-400">{tr("inbox.template.preview")}</p>
+              <p className="whitespace-pre-wrap break-words text-sm text-slate-200">
                 {renderBodyPreview(selected.body_text, params)}
               </p>
               {selected.footer_text && (
@@ -259,19 +267,19 @@ export function TemplatePicker({
             {slots && slots.headerVarCount > 0 && (
               <div className="space-y-1">
                 <Label className="text-xs text-slate-300">
-                  {`Header {{1}}`}
+                  {`${tr("inbox.template.header")} {{1}}`}
                 </Label>
                 <Input
                   value={headerText}
                   onChange={(e) => setHeaderText(e.target.value)}
-                  placeholder="Value for the header variable"
+                  placeholder={tr("inbox.template.headerValuePlaceholder")}
                   className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
                 />
               </div>
             )}
             {slots?.bodyVars.map((v, i) => (
               <div key={v} className="space-y-1">
-                <Label className="text-xs text-slate-300">{`Body {{${v}}}`}</Label>
+                <Label className="text-xs text-slate-300">{`${tr("inbox.template.body")} {{${v}}}`}</Label>
                 <Input
                   value={params[i] ?? ""}
                   onChange={(e) => {
@@ -279,7 +287,7 @@ export function TemplatePicker({
                     next[i] = e.target.value;
                     setParams(next);
                   }}
-                  placeholder={`Value for {{${v}}}`}
+                  placeholder={`${tr("inbox.template.valueFor")} {{${v}}}`}
                   className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
                 />
               </div>
@@ -287,7 +295,7 @@ export function TemplatePicker({
             {slots?.urlButtonSlots.map((slot) => (
               <div key={slot.index} className="space-y-1">
                 <Label className="text-xs text-slate-300">
-                  {`URL button "${slot.text}" — value for `}{`{{1}}`}
+                  {`${tr("inbox.template.urlButtonLabel", { text: slot.text })} `}{`{{1}}`}
                 </Label>
                 <Input
                   value={buttonParams[slot.index] ?? ""}
@@ -297,18 +305,18 @@ export function TemplatePicker({
                       [slot.index]: e.target.value,
                     }))
                   }
-                  placeholder="URL suffix value"
+                  placeholder={tr("inbox.template.urlSuffixPlaceholder")}
                   className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
                 />
                 <p className="text-[10px] text-slate-500 break-all">
-                  Final URL: {slot.url.replace(/\{\{1\}\}/g, buttonParams[slot.index] || "{{1}}")}
+                  {tr("inbox.template.finalUrl")} {slot.url.replace(/\{\{1\}\}/g, buttonParams[slot.index] || "{{1}}")}
                 </p>
               </div>
             ))}
           </div>
         )}
 
-        <DialogFooter className="gap-2">
+        <DialogFooter className="flex-wrap gap-2">
           {selected ? (
             <>
               <Button
@@ -317,14 +325,14 @@ export function TemplatePicker({
                 className="border-slate-700 text-slate-300 hover:bg-slate-800"
               >
                 <ArrowLeft className="h-4 w-4" />
-                Back
+                {tr("inbox.template.back")}
               </Button>
               <Button
                 disabled={!canConfirm}
                 onClick={confirm}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               >
-                Send template
+                {tr("inbox.template.send")}
               </Button>
             </>
           ) : (
@@ -333,7 +341,7 @@ export function TemplatePicker({
               onClick={() => handleOpenChange(false)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancel
+              {tr("inbox.template.cancel")}
             </Button>
           )}
         </DialogFooter>

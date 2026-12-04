@@ -21,9 +21,12 @@ import { CircleAlert, CircleCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ValidationIssue } from "@/lib/flows/validate";
 import { useFlowEditor } from "./flow-editor-state";
+import { useTranslations } from "@/hooks/use-translations";
+import { formatNumber } from "@/lib/format";
 
 export function ValidationPanel() {
   const { issues, requestFlash } = useFlowEditor();
+  const { t } = useTranslations();
 
   if (issues.length === 0) {
     // Slate-950 base + emerald accents so the panel stays readable when
@@ -32,7 +35,7 @@ export function ValidationPanel() {
     return (
       <div className="flex items-center gap-2 rounded-lg border border-emerald-600/50 bg-slate-950 p-3 text-sm font-medium text-emerald-300">
         <CircleCheck className="h-4 w-4 shrink-0" />
-        No issues. Ready to activate.
+        {t("flows.validation.noIssues")}
       </div>
     );
   }
@@ -51,8 +54,16 @@ export function ValidationPanel() {
         ) : (
           <CircleAlert className="h-4 w-4 text-amber-400" />
         )}
-        {errors.length} error{errors.length === 1 ? "" : "s"},{" "}
-        {warnings.length} warning{warnings.length === 1 ? "" : "s"}
+        {t(errors.length === 1 ? "flows.validation.errorOne" : "flows.validation.errorOther", {
+          n: formatNumber(errors.length),
+        })}
+        ,{" "}
+        {t(
+          warnings.length === 1
+            ? "flows.validation.warningOne"
+            : "flows.validation.warningOther",
+          { n: formatNumber(warnings.length) },
+        )}
       </div>
       <div className="flex flex-col gap-1">
         {issues.map((i, ix) => (
@@ -76,6 +87,7 @@ export function IssueLine({
   issue: ValidationIssue;
   onJump?: (key: string) => void;
 }) {
+  const { t } = useTranslations();
   const tone =
     issue.severity === "error" ? "text-red-300" : "text-amber-300";
   const iconTone =
@@ -83,7 +95,7 @@ export function IssueLine({
   const body = (
     <>
       <CircleAlert className={cn("mt-0.5 h-3 w-3 shrink-0", iconTone)} />
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 break-words">
         {issue.node_key && (
           <code className="mr-1 rounded bg-slate-800 px-1 py-0.5 text-[10px] text-slate-400">
             {issue.node_key}
@@ -106,7 +118,7 @@ export function IssueLine({
           "flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-slate-800/60",
           tone,
         )}
-        aria-label={`Jump to node ${issue.node_key}`}
+        aria-label={t("flows.validation.jumpTo", { key: issue.node_key })}
       >
         {body}
       </button>

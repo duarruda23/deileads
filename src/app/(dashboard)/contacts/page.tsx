@@ -44,6 +44,7 @@ import {
   ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
+  UserPlus,
 } from 'lucide-react';
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
@@ -53,6 +54,8 @@ import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { useClaimPipelinePicker } from '@/components/pipelines/claim-pipeline-picker';
 import { claimContactLead } from '@/lib/leads/claim-client';
+import { useTranslations } from '@/hooks/use-translations';
+import { formatDate, formatNumber, formatPhone } from '@/lib/format';
 
 const PAGE_SIZE = 25;
 
@@ -61,7 +64,8 @@ interface ContactWithTags extends Contact {
 }
 
 export default function ContactsPage() {
-  useDocumentTitle('Contacts');
+  const { t } = useTranslations();
+  useDocumentTitle(t('contacts.pageTitle'));
   const supabase = createClient();
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
@@ -102,7 +106,7 @@ export default function ContactsPage() {
     const { data } = await supabase.from('tags').select('*');
     if (data) {
       const map: Record<string, Tag> = {};
-      data.forEach((t) => (map[t.id] = t));
+      data.forEach((tag) => (map[tag.id] = tag));
       setTagsMap(map);
     }
   }, [supabase]);
@@ -114,10 +118,10 @@ export default function ContactsPage() {
     const { data } = await supabase.from('profiles').select('id, full_name');
     if (data) {
       const map: Record<string, string> = {};
-      data.forEach((p) => (map[p.id] = p.full_name || 'Unnamed'));
+      data.forEach((p) => (map[p.id] = p.full_name || t('contacts.unnamed')));
       setOwnersMap(map);
     }
-  }, [supabase]);
+  }, [supabase, t]);
 
   // Caça-leads: count of unowned contacts, shown as a badge on the
   // pool filter toggle regardless of whether it's currently active.
@@ -159,7 +163,7 @@ export default function ContactsPage() {
     const { data, count, error } = await query;
 
     if (error) {
-      toast.error('Failed to load contacts');
+      toast.error(t('contacts.toastLoadFailed'));
       setLoading(false);
       return;
     }
@@ -195,7 +199,7 @@ export default function ContactsPage() {
 
     setContacts(enriched);
     setLoading(false);
-  }, [supabase, page, search, poolOnly, selectedTagId, tagsMap]);
+  }, [supabase, page, search, poolOnly, selectedTagId, tagsMap, t]);
 
   // Load-once-on-mount-ish data fetches. Each setter inside runs
   // inside an async promise completion (Supabase await), not
@@ -211,15 +215,15 @@ export default function ContactsPage() {
     fetchContacts();
   }, [fetchContacts]);
 
-  async function claimContact(contactId: string, e: React.MouseEvent) {
-    e.stopPropagation();
+  async function claimContact(contactId: string, e?: React.MouseEvent) {
+    e?.stopPropagation();
     const choice = await claimPicker.pickPipeline(null);
     if (choice.cancelled) return;
     setClaimingId(contactId);
     try {
       const res = await claimContactLead(contactId, choice.pipelineId);
       if (!res.ok) {
-        toast.error(res.error || 'Failed to claim lead');
+        toast.error(res.error || t('contacts.toastClaimFailed'));
         if (res.status === 409) {
           fetchContacts();
           fetchPoolCount();
@@ -227,11 +231,11 @@ export default function ContactsPage() {
         return;
       }
       if (res.warning) toast.warning(res.warning);
-      else toast.success('Lead claimed');
+      else toast.success(t('contacts.toastClaimed'));
       fetchContacts();
       fetchPoolCount();
     } catch {
-      toast.error('Could not reach the server');
+      toast.error(t('contacts.toastServerUnreachable'));
     } finally {
       setClaimingId(null);
     }
@@ -273,9 +277,9 @@ export default function ContactsPage() {
       .eq('id', deleteTarget.id);
 
     if (error) {
-      toast.error('Failed to delete contact');
+      toast.error(t('contacts.toastDeleteFailed'));
     } else {
-      toast.success('Contact deleted');
+      toast.success(t('contacts.toastDeleted'));
       fetchContacts();
     }
 
@@ -293,13 +297,16 @@ export default function ContactsPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-white">Contacts</h1>
+          <h1 className="text-2xl font-bold text-white">
+            {t('contacts.pageTitle')}
+          </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Manage your contact list.{' '}
-            {totalCount > 0 && `${totalCount} total contacts.`}
+            {t('contacts.subtitle')}{' '}
+            {totalCount > 0 &&
+              t('contacts.totalCount', { n: formatNumber(totalCount) })}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {canEditSettings && (
             <Button
               variant="outline"
@@ -307,7 +314,7 @@ export default function ContactsPage() {
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
               <SlidersHorizontal className="size-4" />
-              Custom fields
+              {t('contacts.customFields')}
             </Button>
           )}
           <Button
@@ -323,33 +330,34 @@ export default function ContactsPage() {
             }
           >
             <Users className="size-4" />
-            Lead pool{poolCount > 0 ? ` (${poolCount})` : ''}
+            {t('contacts.leadPool')}
+            {poolCount > 0 ? ` (${formatNumber(poolCount)})` : ''}
           </Button>
           <GatedButton
             variant="outline"
             canAct={canEdit}
-            gateReason="add or import contacts"
+            gateReason={t('contacts.gateAddImport')}
             onClick={() => setImportOpen(true)}
             className="border-slate-700 text-slate-300 hover:bg-slate-800"
           >
             <Upload className="size-4" />
-            Import
+            {t('contacts.import')}
           </GatedButton>
           <GatedButton
             canAct={canEdit}
-            gateReason="add or import contacts"
+            gateReason={t('contacts.gateAddImport')}
             onClick={openAddForm}
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             <Plus className="size-4" />
-            Add Contact
+            {t('contacts.addContact')}
           </GatedButton>
         </div>
       </div>
 
       {/* Search */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative max-w-sm min-w-56 flex-1">
+        <div className="relative w-full max-w-sm flex-1 sm:min-w-56">
           <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-500" />
           <Input
             value={search}
@@ -359,13 +367,13 @@ export default function ContactsPage() {
               // set shrinks/grows, page N may no longer be valid.
               setPage(0);
             }}
-            placeholder="Search by name, phone, or email..."
+            placeholder={t('contacts.searchPlaceholder')}
             className="border-slate-700 bg-slate-900 pl-8 text-white placeholder:text-slate-500"
           />
         </div>
         <DropdownMenu>
-          <DropdownMenuTrigger className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200">
-            Tag / produto
+          <DropdownMenuTrigger className="max-w-full truncate rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200">
+            {t('contacts.tagFilter')}
             {selectedTagId ? `: ${tagsMap[selectedTagId]?.name ?? ''}` : ''}
           </DropdownMenuTrigger>
           <DropdownMenuContent className="max-h-72 overflow-y-auto border-slate-700 bg-slate-900 text-slate-200">
@@ -376,7 +384,7 @@ export default function ContactsPage() {
                 setPage(0);
               }}
             >
-              Todos
+              {t('contacts.tagFilterAll')}
             </DropdownMenuCheckboxItem>
             {Object.values(tagsMap)
               .sort((a, b) => a.name.localeCompare(b.name))
@@ -401,24 +409,30 @@ export default function ContactsPage() {
         <Table>
           <TableHeader>
             <TableRow className="border-slate-800 hover:bg-transparent">
-              <TableHead className="text-slate-400">Name</TableHead>
-              <TableHead className="text-slate-400">Phone</TableHead>
-              <TableHead className="hidden text-slate-400 md:table-cell">
-                Email
+              <TableHead className="text-slate-400">
+                {t('contacts.col.name')}
               </TableHead>
-              <TableHead className="hidden text-slate-400 lg:table-cell">
-                Company
+              <TableHead className="text-slate-400">
+                {t('contacts.col.phone')}
               </TableHead>
               <TableHead className="hidden text-slate-400 md:table-cell">
-                Tags
+                {t('contacts.col.email')}
               </TableHead>
               <TableHead className="hidden text-slate-400 lg:table-cell">
-                Owner
+                {t('contacts.col.company')}
+              </TableHead>
+              <TableHead className="hidden text-slate-400 md:table-cell">
+                {t('contacts.col.tags')}
               </TableHead>
               <TableHead className="hidden text-slate-400 lg:table-cell">
-                Created
+                {t('contacts.col.owner')}
               </TableHead>
-              <TableHead className="w-12 text-slate-400" />
+              <TableHead className="hidden text-slate-400 lg:table-cell">
+                {t('contacts.col.created')}
+              </TableHead>
+              <TableHead className="w-12 text-slate-400">
+                <span className="sr-only">{t('contacts.actions')}</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -428,7 +442,7 @@ export default function ContactsPage() {
                   <div className="flex flex-col items-center gap-2">
                     <Loader2 className="text-primary size-6 animate-spin" />
                     <p className="text-sm text-slate-500">
-                      Loading contacts...
+                      {t('contacts.loading')}
                     </p>
                   </div>
                 </TableCell>
@@ -439,9 +453,7 @@ export default function ContactsPage() {
                   <div className="flex flex-col items-center gap-2">
                     <Users className="size-8 text-slate-600" />
                     <p className="text-sm text-slate-500">
-                      {search
-                        ? 'No contacts match your search.'
-                        : 'No contacts yet.'}
+                      {search ? t('contacts.noMatch') : t('contacts.empty')}
                     </p>
                     {!search && (
                       <Button
@@ -451,7 +463,7 @@ export default function ContactsPage() {
                         className="mt-2 border-slate-700 text-slate-300 hover:bg-slate-800"
                       >
                         <Plus className="size-3.5" />
-                        Add your first contact
+                        {t('contacts.addFirst')}
                       </Button>
                     )}
                   </div>
@@ -464,13 +476,20 @@ export default function ContactsPage() {
                   className="cursor-pointer border-slate-800 hover:bg-slate-900/50"
                   onClick={() => openDetail(contact.id)}
                 >
-                  <TableCell className="font-medium text-white">
+                  <TableCell className="max-w-[10rem] truncate font-medium text-white sm:max-w-none">
                     {contact.name || (
-                      <span className="text-slate-500 italic">Unnamed</span>
+                      <span className="text-slate-500 italic">
+                        {t('contacts.unnamed')}
+                      </span>
+                    )}
+                    {!contact.owner_id && (
+                      <span className="mt-0.5 block text-[11px] font-normal text-amber-400 lg:hidden">
+                        {t('contacts.unclaimed')}
+                      </span>
                     )}
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-slate-300">
-                    {contact.phone}
+                  <TableCell className="font-mono text-xs whitespace-nowrap text-slate-300">
+                    {formatPhone(contact.phone)}
                   </TableCell>
                   <TableCell className="hidden text-sm text-slate-400 md:table-cell">
                     {contact.email || <span className="text-slate-600">-</span>}
@@ -508,12 +527,12 @@ export default function ContactsPage() {
                   <TableCell className="hidden text-sm lg:table-cell">
                     {contact.owner_id ? (
                       <span className="text-slate-300">
-                        {ownersMap[contact.owner_id] || 'Unknown'}
+                        {ownersMap[contact.owner_id] || t('contacts.unknown')}
                       </span>
                     ) : (
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-amber-400">
-                          Unclaimed
+                          {t('contacts.unclaimed')}
                         </span>
                         {canEdit && (
                           <Button
@@ -526,19 +545,15 @@ export default function ContactsPage() {
                             {claimingId === contact.id ? (
                               <Loader2 className="size-3 animate-spin" />
                             ) : (
-                              'Claim'
+                              t('contacts.claim')
                             )}
                           </Button>
                         )}
                       </div>
                     )}
                   </TableCell>
-                  <TableCell className="hidden text-xs text-slate-500 lg:table-cell">
-                    {new Date(contact.created_at).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })}
+                  <TableCell className="hidden text-xs whitespace-nowrap text-slate-500 lg:table-cell">
+                    {formatDate(contact.created_at)}
                   </TableCell>
                   <TableCell>
                     <DropdownMenu>
@@ -566,8 +581,23 @@ export default function ContactsPage() {
                           className="text-slate-300 focus:bg-slate-800 focus:text-white"
                         >
                           <Pencil className="size-4" />
-                          Edit
+                          {t('contacts.edit')}
                         </DropdownMenuItem>
+                        {/* No celular a coluna Responsável fica escondida:
+                            o "Assumir" aparece aqui no menu da linha. */}
+                        {!contact.owner_id && canEdit && (
+                          <DropdownMenuItem
+                            disabled={claimingId === contact.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              claimContact(contact.id);
+                            }}
+                            className="text-primary focus:bg-slate-800 lg:hidden"
+                          >
+                            <UserPlus className="size-4" />
+                            {t('contacts.claim')}
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuSeparator className="bg-slate-700" />
                         <DropdownMenuItem
                           variant="destructive"
@@ -577,7 +607,7 @@ export default function ContactsPage() {
                           }}
                         >
                           <Trash2 className="size-4" />
-                          Delete
+                          {t('contacts.delete')}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -591,10 +621,13 @@ export default function ContactsPage() {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-slate-500">
-            Showing {page * PAGE_SIZE + 1}-
-            {Math.min((page + 1) * PAGE_SIZE, totalCount)} of {totalCount}
+            {t('contacts.showing', {
+              from: formatNumber(page * PAGE_SIZE + 1),
+              to: formatNumber(Math.min((page + 1) * PAGE_SIZE, totalCount)),
+              total: formatNumber(totalCount),
+            })}
           </p>
           <div className="flex items-center gap-1">
             <Button
@@ -602,18 +635,23 @@ export default function ContactsPage() {
               size="icon-sm"
               disabled={!hasPrev}
               onClick={() => setPage((p) => p - 1)}
+              aria-label={t('contacts.previousPage')}
               className="border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-30"
             >
               <ChevronLeft className="size-4" />
             </Button>
             <span className="px-2 text-xs text-slate-400">
-              Page {page + 1} of {totalPages}
+              {t('contacts.pageOf', {
+                page: formatNumber(page + 1),
+                total: formatNumber(totalPages),
+              })}
             </span>
             <Button
               variant="outline"
               size="icon-sm"
               disabled={!hasNext}
               onClick={() => setPage((p) => p + 1)}
+              aria-label={t('contacts.nextPage')}
               className="border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-30"
             >
               <ChevronRight className="size-4" />
@@ -665,13 +703,15 @@ export default function ContactsPage() {
       <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <DialogContent className="border-slate-700 bg-slate-900 text-slate-200 sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-white">Delete Contact</DialogTitle>
+            <DialogTitle className="text-white">
+              {t('contacts.deleteTitle')}
+            </DialogTitle>
             <DialogDescription className="text-slate-400">
-              Are you sure you want to delete{' '}
-              <span className="font-medium text-slate-200">
-                {deleteTarget?.name || deleteTarget?.phone}
+              {t('contacts.deleteConfirmBefore')}{' '}
+              <span className="font-medium break-words text-slate-200">
+                {deleteTarget?.name || formatPhone(deleteTarget?.phone)}
               </span>
-              ? This action cannot be undone.
+              {t('contacts.deleteConfirmAfter')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="border-slate-700 bg-slate-900">
@@ -680,7 +720,7 @@ export default function ContactsPage() {
               onClick={() => setDeleteConfirmOpen(false)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancel
+              {t('contacts.cancel')}
             </Button>
             <Button
               variant="destructive"
@@ -688,7 +728,7 @@ export default function ContactsPage() {
               disabled={deleting}
             >
               {deleting && <Loader2 className="size-4 animate-spin" />}
-              Delete
+              {t('contacts.delete')}
             </Button>
           </DialogFooter>
         </DialogContent>

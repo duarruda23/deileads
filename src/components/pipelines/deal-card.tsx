@@ -3,6 +3,8 @@
 import type { Deal, PipelineStage } from "@/types";
 import { Calendar, CalendarPlus, Check, X } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
+import { formatDate, formatPhone } from "@/lib/format";
+import { useTranslations } from "@/hooks/use-translations";
 import type { TaskMarker } from "@/lib/tasks/status";
 import {
   TaskMarkerChip,
@@ -20,12 +22,10 @@ interface DealCardProps {
   onAddTask?: (deal: Deal) => void;
 }
 
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+// expected_close_date é só data ("2026-12-04"). new Date() leria como meia-noite UTC e,
+// no fuso de Recife, mostraria o dia anterior; ancorar ao meio-dia evita isso.
+function formatDateOnly(value: string) {
+  return formatDate(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
 }
 
 function initials(name?: string, fallback?: string) {
@@ -42,7 +42,11 @@ export function DealCard({
   marker,
   onAddTask,
 }: DealCardProps) {
-  const contactLabel = deal.contact?.name || deal.contact?.phone || "No contact";
+  const { t } = useTranslations();
+  const contactLabel =
+    deal.contact?.name ||
+    (deal.contact?.phone ? formatPhone(deal.contact.phone) : "") ||
+    t("pipelines.noContact");
   const assigneeLabel = deal.assignee?.full_name || null;
 
   return (
@@ -75,13 +79,13 @@ export function DealCard({
         {deal.status === "won" && (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
             <Check className="h-3 w-3" />
-            Won
+            {t("pipelines.won")}
           </span>
         )}
         {deal.status === "lost" && (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-semibold text-red-400">
             <X className="h-3 w-3" />
-            Lost
+            {t("pipelines.lost")}
           </span>
         )}
       </div>
@@ -94,14 +98,14 @@ export function DealCard({
         <span className="truncate text-xs text-slate-400">{contactLabel}</span>
       </div>
 
-      <div className="mt-2 flex items-center justify-between">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2">
         <span className="text-sm font-bold text-primary">
           {formatCurrency(deal.value, deal.currency)}
         </span>
         {deal.expected_close_date && (
           <span className="flex items-center gap-1 text-[11px] text-slate-500">
             <Calendar className="h-3 w-3" />
-            {formatDate(deal.expected_close_date)}
+            {formatDateOnly(deal.expected_close_date)}
           </span>
         )}
       </div>
@@ -118,8 +122,8 @@ export function DealCard({
             <span
               role="button"
               tabIndex={0}
-              title="Nova tarefa"
-              aria-label="Nova tarefa"
+              title={t("pipelines.newTask")}
+              aria-label={t("pipelines.newTask")}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();

@@ -14,6 +14,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { MessageSquare, CheckCircle, ArrowLeft } from "lucide-react";
+import { tStatic as t } from "@/lib/i18n/t";
+import { translateAuthError } from "@/components/auth/auth-error";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -32,7 +34,7 @@ export default function ForgotPasswordPage() {
     });
 
     if (error) {
-      setError(error.message);
+      setError(translateAuthError(error.message));
       setLoading(false);
       return;
     }
@@ -50,13 +52,12 @@ export default function ForgotPasswordPage() {
               <CheckCircle className="h-6 w-6 text-primary" />
             </div>
             <CardTitle className="text-xl text-white">
-              Confira seu e-mail
+              {t("auth.forgot.sentTitle")}
             </CardTitle>
             <CardDescription className="text-slate-400">
-              Se existir uma conta com{" "}
-              <span className="text-white">{email}</span>, enviamos um link
-              para criar uma senha nova. Olhe também a caixa de spam. O link
-              vale por 1 hora.
+              {t("auth.forgot.sentBefore")}{" "}
+              <span className="break-all text-white">{email}</span>
+              {t("auth.forgot.sentAfter")}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -65,7 +66,7 @@ export default function ForgotPasswordPage() {
                 variant="outline"
                 className="w-full border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white"
               >
-                Voltar para o login
+                {t("auth.backToSignIn")}
               </Button>
             </Link>
           </CardContent>
@@ -81,9 +82,9 @@ export default function ForgotPasswordPage() {
           <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <MessageSquare className="h-6 w-6 text-primary" />
           </div>
-          <CardTitle className="text-xl text-white">Esqueci minha senha</CardTitle>
+          <CardTitle className="text-xl text-white">{t("auth.forgot.title")}</CardTitle>
           <CardDescription className="text-slate-400">
-            Informe seu e-mail e enviaremos um link para criar uma senha nova
+            {t("auth.forgot.subtitle")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -96,12 +97,12 @@ export default function ForgotPasswordPage() {
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="email" className="text-slate-300">
-                E-mail
+                {t("auth.email")}
               </Label>
               <Input
                 id="email"
                 type="email"
-                placeholder="voce@exemplo.com"
+                placeholder={t("auth.emailPlaceholder")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -114,7 +115,7 @@ export default function ForgotPasswordPage() {
               disabled={loading}
               className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
-              {loading ? "Enviando..." : "Enviar link"}
+              {loading ? t("auth.forgot.sending") : t("auth.forgot.send")}
             </Button>
           </form>
 
@@ -123,7 +124,7 @@ export default function ForgotPasswordPage() {
             className="mt-6 flex items-center justify-center gap-2 text-sm text-slate-400 hover:text-slate-300"
           >
             <ArrowLeft className="h-4 w-4" />
-            Voltar para o login
+            {t("auth.backToSignIn")}
           </Link>
         </CardContent>
       </Card>

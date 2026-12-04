@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { useTranslations } from '@/hooks/use-translations';
 
 /**
  * Dashboard error boundary. Without it any client-side exception fell
@@ -16,6 +17,7 @@ export default function DashboardError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const { t } = useTranslations();
   useEffect(() => {
     console.error('[dashboard] render error:', error);
   }, [error]);
@@ -25,31 +27,30 @@ export default function DashboardError({
       <AlertTriangle className="h-10 w-10 text-amber-400" />
       <div className="space-y-1">
         <h2 className="text-lg font-semibold text-white">
-          Algo deu errado ao exibir esta tela
+          {t('common.error.title')}
         </h2>
         <p className="max-w-md text-sm text-slate-400">
-          O que você já salvou continua salvo. Se o tradutor automático do
-          navegador estiver ligado nesta página, desative e tente de novo.
+          {t('common.error.body')}
         </p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         <button
           type="button"
           onClick={() => reset()}
           className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
         >
-          Tentar de novo
+          {t('common.tryAgain')}
         </button>
         <button
           type="button"
           onClick={() => window.location.reload()}
           className="rounded-md border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
         >
-          Recarregar página
+          {t('common.reloadPage')}
         </button>
       </div>
       {error.digest && (
-        <p className="text-[11px] text-slate-600">código: {error.digest}</p>
+        <p className="text-[11px] text-slate-600">{t('common.error.code', { code: error.digest })}</p>
       )}
     </div>
   );

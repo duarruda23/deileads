@@ -7,6 +7,8 @@ import { Loader2, Upload, Trash2, Mail, CircleAlert } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
+import { formatDate } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -77,14 +79,14 @@ export function ProfileForm() {
     if (!file) return;
 
     if (!ALLOWED_MIME.has(file.type)) {
-      toast.error('Unsupported image type', {
-        description: 'Use PNG, JPG, WebP, or GIF.',
+      toast.error(t('settings.profile.badType'), {
+        description: t('settings.profile.badTypeHint'),
       });
       return;
     }
     if (file.size > MAX_AVATAR_BYTES) {
-      toast.error('Image is too large', {
-        description: 'Maximum 2 MB.',
+      toast.error(t('settings.profile.tooLarge'), {
+        description: t('settings.profile.tooLargeHint'),
       });
       return;
     }
@@ -108,12 +110,12 @@ export function ProfileForm() {
 
     const trimmedName = fullName.trim();
     if (!trimmedName) {
-      toast.error('Display name is required');
+      toast.error(t('settings.profile.nameRequired'));
       return;
     }
     const trimmedEmail = email.trim();
     if (!EMAIL_RE.test(trimmedEmail)) {
-      toast.error('Enter a valid email address');
+      toast.error(t('settings.profile.invalidEmail'));
       return;
     }
 
@@ -134,7 +136,7 @@ export function ProfileForm() {
             contentType: pendingAvatar.type,
           });
         if (uploadError) {
-          throw new Error(`Upload failed: ${uploadError.message}`);
+          throw new Error(t('settings.profile.uploadFailed', { error: uploadError.message }));
         }
         const {
           data: { publicUrl },
@@ -153,7 +155,7 @@ export function ProfileForm() {
         })
         .eq('user_id', user.id);
       if (updateError) {
-        throw new Error(`Save failed: ${updateError.message}`);
+        throw new Error(t('settings.profile.saveFailed', { error: updateError.message }));
       }
 
       // Email change goes through Supabase Auth, which emails a
@@ -168,8 +170,8 @@ export function ProfileForm() {
         });
         if (emailError) {
           // Partial success: name/avatar saved but email didn't.
-          toast.success('Profile saved');
-          toast.error(`Email change failed: ${emailError.message}`);
+          toast.success(t('settings.profile.saved'));
+          toast.error(t('settings.profile.emailFailed', { error: emailError.message }));
           setSaving(false);
           await refreshProfile();
           return;
@@ -185,11 +187,11 @@ export function ProfileForm() {
 
       toast.success(
         emailSent
-          ? 'Profile saved — check your email to confirm the address change'
-          : 'Profile saved',
+          ? t('settings.profile.savedCheckEmail')
+          : t('settings.profile.saved'),
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unknown error';
+      const msg = err instanceof Error ? err.message : t('settings.unknownError');
       toast.error(msg);
     } finally {
       setSaving(false);
@@ -204,11 +206,7 @@ export function ProfileForm() {
       removeAvatar);
 
   const joined = user?.created_at
-    ? new Date(user.created_at).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      })
+    ? formatDate(user.created_at)
     : '—';
 
   return (
@@ -226,7 +224,7 @@ export function ProfileForm() {
           <div className="flex flex-wrap items-center gap-5">
             <Avatar size="lg" className="size-16">
               {currentAvatar ? (
-                <AvatarImage src={currentAvatar} alt={fullName || 'Avatar'} />
+                <AvatarImage src={currentAvatar} alt={fullName || t('settings.profile.avatar')} />
               ) : null}
               <AvatarFallback className="bg-primary/10 text-base text-primary">
                 {initial}
@@ -277,7 +275,7 @@ export function ProfileForm() {
               id="profile-full-name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Ada Lovelace"
+              placeholder={t('settings.profile.namePlaceholder')}
               maxLength={120}
               disabled={saving}
               required
@@ -318,13 +316,15 @@ export function ProfileForm() {
             <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-slate-500">{t('settingsProfile.role')}</dt>
-                <dd className="mt-0.5 font-mono text-slate-200">
+                <dd className="mt-0.5 text-slate-200">
                   {/* `profile.role` is a legacy column (migration 017
                       marked it unused) that never reflects the real
                       per-account role — always reads back 'user'.
                       `account_role` is the real owner/admin/agent/
                       viewer value, same field the sidebar badge uses. */}
-                  {profile?.account_role ?? 'user'}
+                  {profile?.account_role
+                    ? t(`settings.role.${profile.account_role}` as DictKey)
+                    : 'user'}
                 </dd>
               </div>
               <div>

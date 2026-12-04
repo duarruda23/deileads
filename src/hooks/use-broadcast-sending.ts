@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
+import { tStatic } from '@/lib/i18n/t';
 import { Contact, MessageTemplate } from '@/types';
 
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
@@ -161,7 +162,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
     if (audience.type === 'all') {
       const { data, error } = await supabase.from('contacts').select('*');
-      if (error) throw new Error(`Failed to fetch contacts: ${error.message}`);
+      if (error) throw new Error(tStatic('common.broadcastErr.fetchContacts', { msg: error.message }));
       contacts = data ?? [];
     } else if (
       audience.type === 'tags' &&
@@ -174,7 +175,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         .in('tag_id', audience.tagIds);
 
       if (tagError)
-        throw new Error(`Failed to fetch contact tags: ${tagError.message}`);
+        throw new Error(tStatic('common.broadcastErr.fetchTags', { msg: tagError.message }));
 
       if (contactTags && contactTags.length > 0) {
         const uniqueContactIds = [
@@ -184,7 +185,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           .from('contacts')
           .select('*')
           .in('id', uniqueContactIds);
-        if (error) throw new Error(`Failed to fetch contacts: ${error.message}`);
+        if (error) throw new Error(tStatic('common.broadcastErr.fetchContacts', { msg: error.message }));
         contacts = data ?? [];
       }
     } else if (audience.type === 'custom_field' && audience.customField) {
@@ -229,10 +230,10 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
     } = await supabase.auth.getSession();
     const user = session?.user;
     if (!user) {
-      throw new Error('You are not signed in.');
+      throw new Error(tStatic('common.broadcastErr.notSignedIn'));
     }
     if (!accountId) {
-      throw new Error('Your profile is not linked to an account.');
+      throw new Error(tStatic('common.broadcastErr.noAccount'));
     }
 
     // De-duplicate by phone within the CSV (users can paste duplicates).
@@ -249,7 +250,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       .eq('user_id', user.id)
       .in('phone', phones);
     if (lookupErr) {
-      throw new Error(`Failed to look up CSV contacts: ${lookupErr.message}`);
+      throw new Error(tStatic('common.broadcastErr.csvLookup', { msg: lookupErr.message }));
     }
 
     const byPhone = new Map<string, Contact>();
@@ -276,7 +277,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         .insert(chunk)
         .select();
       if (insertErr) {
-        throw new Error(`Failed to create CSV contacts: ${insertErr.message}`);
+        throw new Error(tStatic('common.broadcastErr.csvCreate', { msg: insertErr.message }));
       }
       for (const c of (inserted ?? []) as Contact[]) {
         if (c.phone) byPhone.set(c.phone, c);
@@ -309,7 +310,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
     const { data: matches, error: matchErr } = await query;
     if (matchErr)
-      throw new Error(`Custom-field filter failed: ${matchErr.message}`);
+      throw new Error(tStatic('common.broadcastErr.customField', { msg: matchErr.message }));
 
     const contactIds = [...new Set((matches ?? []).map((m) => m.contact_id))];
     if (contactIds.length === 0) return [];
@@ -318,7 +319,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       .from('contacts')
       .select('*')
       .in('id', contactIds);
-    if (error) throw new Error(`Failed to fetch contacts: ${error.message}`);
+    if (error) throw new Error(tStatic('common.broadcastErr.fetchContacts', { msg: error.message }));
     return data ?? [];
   }
 
@@ -363,7 +364,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           })
           .eq('id', broadcastId);
         throw new Error(
-          `Failed to insert recipient batch ${i / INSERT_BATCH_SIZE + 1}: ${recipientError.message}`,
+          tStatic('common.broadcastErr.recipientBatch', { n: i / INSERT_BATCH_SIZE + 1, msg: recipientError.message }),
         );
       }
     }
@@ -376,7 +377,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       .eq('broadcast_id', broadcastId);
 
     if (recipientsFetchError || !recipients) {
-      throw new Error('Failed to fetch broadcast recipients');
+      throw new Error(tStatic('common.broadcastErr.fetchRecipients'));
     }
 
     // One bulk fetch of custom values for every contact in this
@@ -417,7 +418,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         const data = await res.json();
 
         if (!res.ok) {
-          throw new Error(data.error || 'Broadcast API request failed');
+          throw new Error(data.error || tStatic('common.broadcastErr.apiFailed'));
         }
 
         const resultsByPhone = new Map<string, BroadcastApiResult>();
@@ -435,7 +436,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
               .from('broadcast_recipients')
               .update({
                 status: 'failed',
-                error_message: 'No phone number on contact',
+                error_message: tStatic('common.broadcastErr.noPhone'),
               })
               .eq('id', recipient.id);
             continue;
@@ -457,7 +458,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
               .from('broadcast_recipients')
               .update({
                 status: 'failed',
-                error_message: result.error ?? 'Unknown error',
+                error_message: result.error ?? tStatic('common.broadcastErr.unknown'),
               })
               .eq('id', recipient.id);
           }
@@ -469,7 +470,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             .from('broadcast_recipients')
             .update({
               status: 'failed',
-              error_message: err instanceof Error ? err.message : 'Unknown error',
+              error_message: err instanceof Error ? err.message : tStatic('common.broadcastErr.unknown'),
             })
             .eq('id', recipient.id);
         }
@@ -508,10 +509,10 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       } = await supabase.auth.getSession();
       const user = session?.user;
       if (!user) {
-        throw new Error('You are not signed in.');
+        throw new Error(tStatic('common.broadcastErr.notSignedIn'));
       }
       if (!accountId) {
-        throw new Error('Your profile is not linked to an account.');
+        throw new Error(tStatic('common.broadcastErr.noAccount'));
       }
 
       // ── Step 1: Resolve audience contacts ─────────────────────────
@@ -519,7 +520,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       const contacts = await resolveAudience(payload.audience);
 
       if (contacts.length === 0) {
-        throw new Error('No contacts found for this audience.');
+        throw new Error(tStatic('common.broadcastErr.noContacts'));
       }
 
       // ── Step 2: Create broadcast row ──────────────────────────────
@@ -552,7 +553,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
       if (broadcastError || !broadcast) {
         throw new Error(
-          `Failed to create broadcast: ${broadcastError?.message ?? 'unknown error'}`,
+          tStatic('common.broadcastErr.create', { msg: broadcastError?.message ?? tStatic('common.broadcastErr.unknown') }),
         );
       }
 
@@ -585,10 +586,10 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         .single();
 
       if (fetchErr || !broadcast) {
-        throw new Error('Broadcast not found.');
+        throw new Error(tStatic('common.broadcastErr.notFound'));
       }
       if (broadcast.status !== 'draft') {
-        throw new Error('Only a draft broadcast can be sent this way.');
+        throw new Error(tStatic('common.broadcastErr.onlyDraft'));
       }
 
       // The wizard's "Save Draft" step only ever persisted type + tagIds
@@ -606,7 +607,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       setProgress(5);
       const contacts = await resolveAudience(audience);
       if (contacts.length === 0) {
-        throw new Error('No contacts found for this audience.');
+        throw new Error(tStatic('common.broadcastErr.noContacts'));
       }
 
       setProgress(10);
@@ -615,7 +616,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         .update({ status: 'sending', total_recipients: contacts.length })
         .eq('id', broadcastId);
       if (updateErr) {
-        throw new Error(`Failed to start send: ${updateErr.message}`);
+        throw new Error(tStatic('common.broadcastErr.startSend', { msg: updateErr.message }));
       }
 
       const variables = (broadcast.template_variables ?? {}) as Record<

@@ -2,6 +2,8 @@
 
 import { useMemo } from "react"
 import { useSearchParams } from "next/navigation"
+import { useTranslations } from "@/hooks/use-translations"
+import { useDocumentTitle } from "@/hooks/use-document-title"
 
 import {
   AutomationBuilder,
@@ -13,6 +15,8 @@ import type { AutomationStepType, AutomationTriggerType } from "@/types"
 
 export default function NewAutomationPage() {
   const params = useSearchParams()
+  const { t: tr } = useTranslations()
+  useDocumentTitle(tr("automations.title"))
   const template = params.get("template") as TemplateSlug | null
 
   const initial: BuilderInitial = useMemo(() => {

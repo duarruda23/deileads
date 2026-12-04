@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 import { Plus, X, Loader2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -32,6 +34,7 @@ const PRESET_COLORS = [
 
 export function TagManager() {
   const supabase = createClient();
+  const { t } = useTranslations();
   const { user, accountId, loading: authLoading } = useAuth();
 
   const [loading, setLoading] = useState(true);
@@ -68,7 +71,7 @@ export function TagManager() {
       setTags(data || []);
     } catch (err) {
       console.error('Failed to fetch tags:', err);
-      toast.error('Failed to load tags');
+      toast.error(t('settings.tags.loadError'));
     } finally {
       setLoading(false);
     }
@@ -76,14 +79,14 @@ export function TagManager() {
 
   async function handleCreate() {
     if (!newTagName.trim()) {
-      toast.error('Tag name is required');
+      toast.error(t('settings.tags.nameRequired'));
       return;
     }
 
     try {
       setSaving(true);
       if (!user || !accountId) {
-        toast.error('Not authenticated');
+        toast.error(t('settings.notAuthenticated'));
         return;
       }
 
@@ -98,14 +101,14 @@ export function TagManager() {
 
       if (error) throw error;
 
-      toast.success('Tag created successfully');
+      toast.success(t('settings.tags.created'));
       setDialogOpen(false);
       setNewTagName('');
       setSelectedColor(PRESET_COLORS[3].value);
       if (user) await fetchTags(user.id);
     } catch (err) {
       console.error('Create error:', err);
-      toast.error('Failed to create tag');
+      toast.error(t('settings.tags.createError'));
     } finally {
       setSaving(false);
     }
@@ -128,13 +131,13 @@ export function TagManager() {
 
       if (error) throw error;
 
-      toast.success('Tag deleted');
-      setTags((prev) => prev.filter((t) => t.id !== tagToDelete.id));
+      toast.success(t('settings.tags.deleted'));
+      setTags((prev) => prev.filter((tg) => tg.id !== tagToDelete.id));
       setDeleteDialogOpen(false);
       setTagToDelete(null);
     } catch (err) {
       console.error('Delete error:', err);
-      toast.error('Failed to delete tag');
+      toast.error(t('settings.tags.deleteError'));
     } finally {
       setDeleting(false);
     }
@@ -150,10 +153,10 @@ export function TagManager() {
 
   return (
     <div className="space-y-4 mt-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-white">Tags</h2>
-          <p className="text-sm text-slate-400">Organize your contacts with color-coded tags.</p>
+          <h2 className="text-lg font-semibold text-white">{t('settings.tags.title')}</h2>
+          <p className="text-sm text-slate-400">{t('settings.tags.subtitle')}</p>
         </div>
         <Button
           onClick={() => {
@@ -164,15 +167,15 @@ export function TagManager() {
           className="bg-primary hover:bg-primary/90 text-primary-foreground"
         >
           <Plus className="size-4" />
-          New Tag
+          {t('settings.tags.new')}
         </Button>
       </div>
 
       {tags.length === 0 ? (
         <Card className="bg-slate-900 border-slate-700 ring-0 ring-transparent">
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-            <p className="text-slate-400 text-sm">No tags yet.</p>
-            <p className="text-slate-500 text-xs mt-1">Create tags to categorize your contacts.</p>
+            <p className="text-slate-400 text-sm">{t('settings.tags.empty')}</p>
+            <p className="text-slate-500 text-xs mt-1">{t('settings.tags.emptyHint')}</p>
           </CardContent>
         </Card>
       ) : (
@@ -196,7 +199,8 @@ export function TagManager() {
                   {tag.name}
                   <button
                     onClick={() => confirmDelete(tag)}
-                    className="ml-0.5 rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-white/10"
+                    aria-label={t('settings.tags.deleteAria', { name: tag.name })}
+                    className="ml-0.5 rounded-full p-0.5 transition-opacity hover:bg-white/10 sm:opacity-0 sm:group-hover:opacity-100"
                   >
                     <X className="size-3" />
                   </button>
@@ -209,19 +213,19 @@ export function TagManager() {
 
       {/* New Tag Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="bg-slate-900 border-slate-700 sm:max-w-sm">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto bg-slate-900 border-slate-700 sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-white">New Tag</DialogTitle>
+            <DialogTitle className="text-white">{t('settings.tags.new')}</DialogTitle>
             <DialogDescription className="text-slate-400">
-              Create a new tag with a name and color.
+              {t('settings.tags.newDescription')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label className="text-slate-300">Tag Name</Label>
+              <Label className="text-slate-300">{t('settings.tags.name')}</Label>
               <Input
-                placeholder="e.g. VIP Customer"
+                placeholder={t('settings.tags.namePlaceholder')}
                 value={newTagName}
                 onChange={(e) => setNewTagName(e.target.value)}
                 className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
@@ -232,7 +236,7 @@ export function TagManager() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-slate-300">Color</Label>
+              <Label className="text-slate-300">{t('settings.tags.color')}</Label>
               <div className="flex gap-2 flex-wrap">
                 {PRESET_COLORS.map((color) => (
                   <button
@@ -243,7 +247,7 @@ export function TagManager() {
                       backgroundColor: color.value,
                       boxShadow: selectedColor === color.value ? `0 0 0 2px rgb(15 23 42), 0 0 0 4px ${color.value}` : 'none',
                     }}
-                    title={color.name}
+                    title={t(`settings.tags.color.${color.name}` as DictKey)}
                   />
                 ))}
               </div>
@@ -251,7 +255,7 @@ export function TagManager() {
 
             {/* Preview */}
             <div className="space-y-2">
-              <Label className="text-slate-300">Preview</Label>
+              <Label className="text-slate-300">{t('settings.tags.preview')}</Label>
               <div>
                 <span
                   className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium"
@@ -265,7 +269,7 @@ export function TagManager() {
                     className="size-2 rounded-full"
                     style={{ backgroundColor: selectedColor }}
                   />
-                  {newTagName || 'Tag Name'}
+                  {newTagName || t('settings.tags.name')}
                 </span>
               </div>
             </div>
@@ -277,7 +281,7 @@ export function TagManager() {
               onClick={() => setDialogOpen(false)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancel
+              {t('settings.cancel')}
             </Button>
             <Button
               onClick={handleCreate}
@@ -287,10 +291,10 @@ export function TagManager() {
               {saving ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Creating...
+                  {t('settings.creating')}
                 </>
               ) : (
-                'Create Tag'
+                t('settings.tags.create')
               )}
             </Button>
           </DialogFooter>
@@ -299,12 +303,11 @@ export function TagManager() {
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent className="bg-slate-900 border-slate-700 sm:max-w-sm">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto bg-slate-900 border-slate-700 sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-white">Delete Tag</DialogTitle>
+            <DialogTitle className="text-white">{t('settings.tags.deleteTitle')}</DialogTitle>
             <DialogDescription className="text-slate-400">
-              Are you sure you want to delete the tag &quot;{tagToDelete?.name}&quot;? This will remove
-              it from all contacts. This action cannot be undone.
+              {t('settings.tags.deleteBody', { name: tagToDelete?.name ?? '' })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="bg-slate-900 border-slate-700">
@@ -313,7 +316,7 @@ export function TagManager() {
               onClick={() => setDeleteDialogOpen(false)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancel
+              {t('settings.cancel')}
             </Button>
             <Button
               onClick={handleDelete}
@@ -323,10 +326,10 @@ export function TagManager() {
               {deleting ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Deleting...
+                  {t('settings.deleting')}
                 </>
               ) : (
-                'Delete Tag'
+                t('settings.tags.deleteTitle')
               )}
             </Button>
           </DialogFooter>

@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { EmptyState } from './empty-state'
 import { Skeleton } from './skeleton'
 import { useTranslations } from '@/hooks/use-translations'
+import { formatDateTime, formatRelativeDay, formatTime } from '@/lib/format'
 
 interface ActivityFeedProps {
   items: ActivityItem[] | null
@@ -103,8 +104,11 @@ export function ActivityFeed({ items, loading }: ActivityFeedProps) {
                   <span className="min-w-0 flex-1 truncate text-sm text-slate-200">
                     {it.text}
                   </span>
-                  <span className="flex-shrink-0 text-xs text-slate-500 tabular-nums">
-                    {relativeTime(it.at)}
+                  <span
+                    className="flex-shrink-0 text-xs text-slate-500 tabular-nums"
+                    title={formatDateTime(it.at)}
+                  >
+                    {relativeTime(it.at, t)}
                   </span>
                 </div>
               )
@@ -121,7 +125,7 @@ export function ActivityFeed({ items, loading }: ActivityFeedProps) {
               )
             })}
           </ul>
-          <footer className="flex items-center justify-between border-t border-slate-800 px-5 py-3 text-xs">
+          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-5 py-3 text-xs">
             <span className="text-slate-500 tabular-nums">
               {t('activityFeed.showing', { shown: visible.length, total: totalLoaded })}
               {totalLoaded === 50 ? '+' : ''}
@@ -156,13 +160,17 @@ export function ActivityFeed({ items, loading }: ActivityFeedProps) {
   )
 }
 
-function relativeTime(iso: string): string {
+function relativeTime(
+  iso: string,
+  t: ReturnType<typeof useTranslations>['t'],
+): string {
   const then = new Date(iso).getTime()
   if (Number.isNaN(then)) return ''
   const diffSec = Math.round((Date.now() - then) / 1000)
-  if (diffSec < 60) return `${Math.max(1, diffSec)}s ago`
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`
-  if (diffSec < 2_592_000) return `${Math.floor(diffSec / 86400)}d ago`
-  return new Date(iso).toLocaleDateString()
+  if (diffSec < 60) return t('common.time.secondsAgo', { n: Math.max(1, diffSec) })
+  if (diffSec < 3600) return t('common.time.minutesAgo', { n: Math.floor(diffSec / 60) })
+  // Mesmo dia: hora (14:05). Antes: "Ontem", dia da semana ou dd/mm/aaaa.
+  const day = formatRelativeDay(iso)
+  if (day === formatRelativeDay(new Date())) return formatTime(iso)
+  return day
 }

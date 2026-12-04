@@ -10,11 +10,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
 
 interface EventOption {
   value: string;
-  label: string;
-  description: string;
+  label: DictKey;
+  description: DictKey;
 }
 
 // Curated subset the UI offers — must match SUPPORTED_EVENTS in
@@ -25,18 +27,18 @@ interface EventOption {
 const EVENT_OPTIONS: EventOption[] = [
   {
     value: 'PURCHASE_OUT_OF_SHOPPING_CART',
-    label: 'Carrinho abandonado',
-    description: 'Pegou o checkout mas não finalizou — cria o lead como aberto.',
+    label: 'settings.hotmart.event.cart',
+    description: 'settings.hotmart.event.cartDesc',
   },
   {
     value: 'PURCHASE_BILLET_PRINTED',
-    label: 'Boleto gerado',
-    description: 'Gerou boleto mas ainda não pagou — cria/atualiza o lead como aberto.',
+    label: 'settings.hotmart.event.billet',
+    description: 'settings.hotmart.event.billetDesc',
   },
   {
     value: 'PURCHASE_APPROVED',
-    label: 'Compra aprovada',
-    description: 'Compra confirmada — move o lead pra coluna de "Fechado Ganho".',
+    label: 'settings.hotmart.event.approved',
+    description: 'settings.hotmart.event.approvedDesc',
   },
 ];
 
@@ -50,6 +52,7 @@ interface ConfigPayload {
 }
 
 export function HotmartConfig() {
+  const { t } = useTranslations();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -81,7 +84,7 @@ export function HotmartConfig() {
       setExistingClientId(payload.clientId);
       setApiCredentialsConnected(payload.apiCredentialsConnected);
     } catch {
-      toast.error('Failed to load Hotmart configuration');
+      toast.error(t('settings.hotmart.loadError'));
     } finally {
       setLoading(false);
     }
@@ -89,6 +92,7 @@ export function HotmartConfig() {
 
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function toggleEvent(value: string) {
@@ -101,11 +105,11 @@ export function HotmartConfig() {
 
   async function save() {
     if (!connected && !hottok.trim()) {
-      toast.error('Cole o Hottok da sua conta Hotmart');
+      toast.error(t('settings.hotmart.hottokPlaceholder'));
       return;
     }
     if (enabledEvents.length === 0) {
-      toast.error('Selecione pelo menos um evento');
+      toast.error(t('settings.hotmart.selectEvent'));
       return;
     }
     setSaving(true);
@@ -127,10 +131,10 @@ export function HotmartConfig() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        toast.error(payload.error || 'Failed to save Hotmart config');
+        toast.error(payload.error || t('settings.hotmart.saveError'));
         return;
       }
-      toast.success('Hotmart conectado');
+      toast.success(t('settings.hotmart.connected'));
       setHottok('');
       setClientId('');
       setClientSecret('');
@@ -147,11 +151,11 @@ export function HotmartConfig() {
         method: 'DELETE',
       });
       if (!response.ok) {
-        toast.error('Failed to disconnect Hotmart');
+        toast.error(t('settings.hotmart.disconnectError'));
         return;
       }
       setConnected(false);
-      toast.success('Hotmart desconectado');
+      toast.success(t('settings.hotmart.disconnected'));
     } finally {
       setDisconnecting(false);
     }
@@ -160,9 +164,9 @@ export function HotmartConfig() {
   async function copyWebhookUrl() {
     try {
       await navigator.clipboard.writeText(webhookUrl);
-      toast.success('URL copiada');
+      toast.success(t('settings.urlCopied'));
     } catch {
-      toast.error('Não deu pra copiar automaticamente — copie manualmente');
+      toast.error(t('settings.clipboardBlocked'));
     }
   }
 
@@ -179,10 +183,9 @@ export function HotmartConfig() {
       {connected && (
         <Alert className="border-emerald-500/40 bg-emerald-500/10 text-emerald-200">
           <CheckCircle2 className="size-4" />
-          <AlertTitle>Hotmart conectado</AlertTitle>
+          <AlertTitle>{t('settings.hotmart.connected')}</AlertTitle>
           <AlertDescription>
-            Compras e carrinhos abandonados nos eventos marcados abaixo já
-            viram lead automaticamente no Kanban.
+            {t('settings.hotmart.connectedBody')}
           </AlertDescription>
         </Alert>
       )}
@@ -190,13 +193,11 @@ export function HotmartConfig() {
       <Card className="border-slate-700 bg-slate-900 ring-0">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-white">
-            <ShoppingBag className="size-5" /> Integração com Hotmart
+            <ShoppingBag className="size-5 shrink-0" /> {t('settings.hotmart.title')}
           </CardTitle>
           {!connected && (
             <p className="text-sm text-slate-400">
-              Conecta sua conta Hotmart pra que compras e carrinhos
-              abandonados virem lead automaticamente no seu Kanban, sem
-              precisar cadastrar nada manualmente.
+              {t('settings.hotmart.intro')}
             </p>
           )}
         </CardHeader>
@@ -209,59 +210,57 @@ export function HotmartConfig() {
               onChange={(e) => setHottok(e.target.value)}
               placeholder={
                 connected
-                  ? 'Cole novamente só se a Hotmart trocou seu token'
-                  : 'Cole o Hottok da sua conta Hotmart'
+                  ? t('settings.hotmart.hottokPlaceholderConnected')
+                  : t('settings.hotmart.hottokPlaceholder')
               }
               className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
             />
             <p className="text-xs text-slate-500">
-              Encontrado em Ferramentas → Webhook → Autenticação, dentro do
-              painel da Hotmart.
+              {t('settings.hotmart.hottokHint')}
             </p>
           </div>
 
           <div className="space-y-3">
-            <Label className="text-slate-300">Quais eventos viram lead</Label>
+            <Label className="text-slate-300">{t('settings.hotmart.eventsLabel')}</Label>
             {EVENT_OPTIONS.map((opt) => (
               <div
                 key={opt.value}
                 className="flex items-start justify-between gap-4 rounded-lg border border-slate-800 bg-slate-950/40 p-3"
               >
                 <div>
-                  <p className="text-sm font-medium text-white">{opt.label}</p>
-                  <p className="text-xs text-slate-500">{opt.description}</p>
+                  <p className="text-sm font-medium text-white">{t(opt.label)}</p>
+                  <p className="text-xs text-slate-500">{t(opt.description)}</p>
                 </div>
                 <Switch
                   checked={enabledEvents.includes(opt.value)}
                   onCheckedChange={() => toggleEvent(opt.value)}
-                  aria-label={opt.label}
+                  aria-label={t(opt.label)}
                 />
               </div>
             ))}
           </div>
 
           <div className="space-y-2">
-            <Label className="text-slate-300">URL do webhook</Label>
+            <Label className="text-slate-300">{t('settings.webhookUrl')}</Label>
             <div className="flex gap-2">
               <Input
                 readOnly
                 value={webhookUrl}
-                className="border-slate-700 bg-slate-800 font-mono text-xs text-white"
+                className="min-w-0 border-slate-700 bg-slate-800 font-mono text-xs text-white"
                 onFocus={(e) => e.currentTarget.select()}
               />
               <Button
                 type="button"
                 variant="outline"
                 onClick={copyWebhookUrl}
+                aria-label={t('settings.copy')}
                 className="shrink-0 border-slate-700 text-slate-300 hover:bg-slate-800"
               >
                 <Copy className="size-4" />
               </Button>
             </div>
             <p className="text-xs text-slate-500">
-              Cole essa URL no painel da Hotmart em Ferramentas → Webhook →
-              Cadastrar Webhook. É a mesma URL pra qualquer conta — o Hottok
-              é o que identifica a sua.
+              {t('settings.hotmart.webhookHint')}
             </p>
           </div>
 
@@ -269,14 +268,10 @@ export function HotmartConfig() {
             <div className="space-y-4 rounded-lg border border-slate-800 bg-slate-950/40 p-4">
               <div>
                 <p className="text-sm font-medium text-white">
-                  Credenciais de API (opcional)
+                  {t('settings.hotmart.apiTitle')}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Diferente do Hottok acima — essas credenciais deixam o
-                  Deileads perguntar pra Hotmart quais produtos existem na
-                  sua conta, em vez de só esperar uma venda acontecer.
-                  Encontradas em Ferramentas → Credenciais, dentro do painel
-                  da Hotmart (crie uma credencial se ainda não tiver uma).
+                  {t('settings.hotmart.apiBody')}
                 </p>
               </div>
 
@@ -287,8 +282,8 @@ export function HotmartConfig() {
                   onChange={(e) => setClientId(e.target.value)}
                   placeholder={
                     existingClientId
-                      ? `Atual: ${existingClientId}`
-                      : 'Cole o Client ID'
+                      ? t('settings.hotmart.current', { value: existingClientId })
+                      : t('settings.hotmart.clientIdPlaceholder')
                   }
                   className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
                 />
@@ -302,8 +297,8 @@ export function HotmartConfig() {
                   onChange={(e) => setClientSecret(e.target.value)}
                   placeholder={
                     apiCredentialsConnected
-                      ? 'Cole novamente só se quiser trocar'
-                      : 'Cole o Client Secret'
+                      ? t('settings.hotmart.secretPlaceholderConnected')
+                      : t('settings.hotmart.secretPlaceholder')
                   }
                   className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
                 />
@@ -311,8 +306,7 @@ export function HotmartConfig() {
 
               {apiCredentialsConnected && (
                 <p className="text-xs text-emerald-400">
-                  Credenciais de API salvas — a lista de produtos fica em
-                  &quot;Produtos e correlação&quot;, logo abaixo.
+                  {t('settings.hotmart.apiSaved')}
                 </p>
               )}
             </div>
@@ -325,7 +319,7 @@ export function HotmartConfig() {
               className="bg-primary text-primary-foreground hover:bg-primary/90"
             >
               {saving && <Loader2 className="size-4 animate-spin" />}
-              {connected ? 'Salvar alterações' : 'Conectar'}
+              {connected ? t('settings.saveChanges') : t('settings.connect')}
             </Button>
             {connected && (
               <Button
@@ -339,7 +333,7 @@ export function HotmartConfig() {
                 ) : (
                   <Trash2 className="size-4" />
                 )}
-                Desconectar
+                {t('settings.disconnect')}
               </Button>
             )}
           </div>

@@ -22,7 +22,10 @@ import {
   ArrowLeft,
   RefreshCw,
 } from 'lucide-react';
-import { format, isToday, isYesterday, differenceInHours } from 'date-fns';
+import { differenceInHours } from 'date-fns';
+import { formatDate, formatPhone, formatRelativeDay } from '@/lib/format';
+import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -89,11 +92,9 @@ interface MessageThreadProps {
   onRefresh?: () => void;
 }
 
+// Separador de dia: "Hoje", "Ontem", dia da semana ou a data (formatRelativeDay).
 function formatDateSeparator(dateStr: string): string {
-  const date = new Date(dateStr);
-  if (isToday(date)) return 'Today';
-  if (isYesterday(date)) return 'Yesterday';
-  return format(date, 'MMMM d, yyyy');
+  return formatRelativeDay(dateStr);
 }
 
 function groupMessagesByDate(messages: Message[]) {
@@ -101,7 +102,8 @@ function groupMessagesByDate(messages: Message[]) {
   let currentDate = '';
 
   for (const msg of messages) {
-    const day = format(new Date(msg.created_at), 'yyyy-MM-dd');
+    // Mesmo fuso do separador (na Velar, America/Recife), para o dia não "virar" errado.
+    const day = formatDate(msg.created_at);
     if (day !== currentDate) {
       currentDate = day;
       groups.push({ date: msg.created_at, messages: [msg] });
@@ -114,13 +116,13 @@ function groupMessagesByDate(messages: Message[]) {
 }
 
 const STATUS_OPTIONS: {
-  label: string;
+  labelKey: DictKey;
   value: ConversationStatus;
   color: string;
 }[] = [
-  { label: 'Open', value: 'open', color: 'text-primary' },
-  { label: 'Pending', value: 'pending', color: 'text-amber-400' },
-  { label: 'Closed', value: 'closed', color: 'text-slate-400' },
+  { labelKey: 'inbox.status.open', value: 'open', color: 'text-primary' },
+  { labelKey: 'inbox.status.pending', value: 'pending', color: 'text-amber-400' },
+  { labelKey: 'inbox.status.closed', value: 'closed', color: 'text-slate-400' },
 ];
 
 /**
@@ -149,6 +151,7 @@ export function MessageThread({
   onRefresh,
 }: MessageThreadProps) {
   const { user } = useAuth();
+  const { t } = useTranslations();
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
@@ -211,7 +214,7 @@ export function MessageThread({
       .find((m) => m.sender_type === 'customer');
 
     if (!lastCustomerMsg)
-      return { expired: true, remaining: 'No customer messages' };
+      return { expired: true, remaining: t('inbox.session.noCustomerMessages') };
 
     const hoursSince = differenceInHours(
       new Date(),
@@ -220,17 +223,17 @@ export function MessageThread({
     const expired = hoursSince >= 24;
 
     if (expired) {
-      return { expired: true, remaining: 'Expired' };
+      return { expired: true, remaining: t('inbox.session.expired') };
     }
 
     const hoursLeft = 24 - hoursSince;
     const remaining =
       hoursLeft >= 1
-        ? `${Math.floor(hoursLeft)}h remaining`
-        : `${Math.floor(hoursLeft * 60)}m remaining`;
+        ? t('inbox.session.hoursRemaining', { n: Math.floor(hoursLeft) })
+        : t('inbox.session.minutesRemaining', { n: Math.floor(hoursLeft * 60) });
 
     return { expired, remaining };
-  }, [messages]);
+  }, [messages, t]);
 
   // Store latest callback in a ref so fetchMessages doesn't need to
   // depend on `onMessagesLoaded` — otherwise parent re-renders cause
@@ -465,7 +468,7 @@ export function MessageThread({
         if (!res.ok) {
           const reason = payload?.error || `HTTP ${res.status}`;
           console.error('Failed to send message:', reason);
-          toast.error(`Failed to send: ${reason}`);
+          toast.error(t('inbox.toast.sendFailed', { reason }));
           // Mark the optimistic bubble as failed so the user sees what happened
           onUpdateMessage(tempId, { status: 'failed' });
           return;
@@ -477,12 +480,12 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: 'sent' });
       } catch (err) {
         console.error('Failed to send message:', err);
-        const reason = err instanceof Error ? err.message : 'network error';
-        toast.error(`Failed to send: ${reason}`);
+        const reason = err instanceof Error ? err.message : t('inbox.toast.networkError');
+        toast.error(t('inbox.toast.sendFailed', { reason }));
         onUpdateMessage(tempId, { status: 'failed' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage]
+    [conversation, onNewMessage, onUpdateMessage, t]
   );
 
   const handleStatusChange = useCallback(
@@ -558,7 +561,7 @@ export function MessageThread({
         if (!res.ok) {
           const reason = payload?.error || `HTTP ${res.status}`;
           console.error('Failed to send template:', reason);
-          toast.error(`Failed to send template: ${reason}`);
+          toast.error(t('inbox.toast.sendTemplateFailed', { reason }));
           onUpdateMessage(tempId, { status: 'failed' });
           return;
         }
@@ -566,12 +569,12 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: 'sent' });
       } catch (err) {
         console.error('Failed to send template:', err);
-        const reason = err instanceof Error ? err.message : 'network error';
-        toast.error(`Failed to send template: ${reason}`);
+        const reason = err instanceof Error ? err.message : t('inbox.toast.networkError');
+        toast.error(t('inbox.toast.sendTemplateFailed', { reason }));
         onUpdateMessage(tempId, { status: 'failed' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage]
+    [conversation, onNewMessage, onUpdateMessage, t]
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -593,16 +596,17 @@ export function MessageThread({
     return map;
   }, [reactions]);
 
-  const contactDisplayName = contact?.name || contact?.phone || 'Customer';
+  const contactDisplayName =
+    contact?.name || formatPhone(contact?.phone) || t('inbox.customer');
 
   // Author label for a quoted message: "You" when we sent the parent,
   // contact name when the customer sent it.
   const authorLabelFor = useCallback(
     (m: Message): string => {
       const isAgentMsg = m.sender_type === 'agent' || m.sender_type === 'bot';
-      return isAgentMsg ? 'You' : contactDisplayName;
+      return isAgentMsg ? t('inbox.you') : contactDisplayName;
     },
-    [contactDisplayName]
+    [contactDisplayName, t]
   );
 
   const handleStartReply = useCallback(
@@ -627,7 +631,7 @@ export function MessageThread({
         return;
       }
       if (messageId.startsWith('temp-')) {
-        toast.error('Wait for the message to finish sending');
+        toast.error(t('inbox.toast.waitForSend'));
         return;
       }
 
@@ -672,12 +676,12 @@ export function MessageThread({
           throw new Error(payload?.error || `HTTP ${res.status}`);
         }
       } catch (err) {
-        const reason = err instanceof Error ? err.message : 'network error';
-        toast.error(`Reaction failed: ${reason}`);
+        const reason = err instanceof Error ? err.message : t('inbox.toast.networkError');
+        toast.error(t('inbox.toast.reactionFailed', { reason }));
         setReactions(snapshot);
       }
     },
-    [conversation, user?.id]
+    [conversation, user?.id, t]
   );
 
   const handleAssignChange = useCallback(
@@ -692,13 +696,13 @@ export function MessageThread({
 
       if (error) {
         console.error('Failed to update assignment:', error);
-        toast.error('Failed to update assignment');
+        toast.error(t('inbox.toast.assignFailed'));
         return;
       }
 
       onAssignChange(conversation.id, agentId);
     },
-    [conversation, onAssignChange]
+    [conversation, onAssignChange, t]
   );
 
   // Empty state — same WhatsApp-style doodle background as the active
@@ -716,10 +720,10 @@ export function MessageThread({
           <MessageSquare className="h-8 w-8 text-slate-600" />
         </div>
         <h3 className="mt-4 text-sm font-medium text-slate-400">
-          Select a conversation
+          {t('inbox.selectConversation')}
         </h3>
-        <p className="mt-1 text-xs text-slate-600">
-          Choose a conversation from the left to start messaging
+        <p className="mt-1 px-4 text-center text-xs text-slate-600">
+          {t('inbox.selectConversationHint')}
         </p>
       </div>
     );
@@ -728,8 +732,8 @@ export function MessageThread({
   const displayName =
     contact.name ||
     contact.instagram_username ||
-    contact.phone ||
-    'Instagram contact';
+    formatPhone(contact.phone) ||
+    t('inbox.instagramContact');
   const messageGroups = groupMessagesByDate(messages);
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status
@@ -737,11 +741,11 @@ export function MessageThread({
   const assignedAgentId = conversation.assigned_agent_id ?? null;
   const currentAssignee = profiles.find((p) => p.user_id === assignedAgentId);
   const assignLabel = assignedAgentId
-    ? (currentAssignee?.full_name ?? 'Assigned')
-    : 'Assign';
+    ? (currentAssignee?.full_name ?? t('inbox.thread.assigned'))
+    : t('inbox.thread.assign');
 
   return (
-    <div className={cn('flex flex-1 flex-col', DOODLE_BG_CLASSES)}>
+    <div className={cn('flex min-w-0 flex-1 flex-col', DOODLE_BG_CLASSES)}>
       {/* Header — solid bg-slate-900 sits on top of the doodle so the
           name/avatar/dropdowns stay legible. */}
       <div className="flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-3 py-3 sm:px-4">
@@ -752,7 +756,7 @@ export function MessageThread({
             <button
               type="button"
               onClick={onBack}
-              aria-label="Back to conversations"
+              aria-label={t('inbox.thread.back')}
               className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md text-slate-300 hover:bg-slate-800 hover:text-white lg:hidden"
             >
               <ArrowLeft className="h-5 w-5" />
@@ -768,7 +772,7 @@ export function MessageThread({
             <p className="truncate text-xs text-slate-400">
               {conversation.channel === 'instagram'
                 ? `Instagram${contact.instagram_username ? ` · @${contact.instagram_username}` : ''}`
-                : contact.phone}
+                : formatPhone(contact.phone)}
             </p>
           </div>
           {/* Session timer badge — hidden on the narrowest phones so
@@ -785,7 +789,7 @@ export function MessageThread({
           </Badge>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {/* Manual refresh — forces a refetch of the messages + the
               conversation list (the parent bumps its resyncToken). Useful
               when realtime missed an event or the agent just wants to be
@@ -796,8 +800,8 @@ export function MessageThread({
               type="button"
               onClick={handleRefreshClick}
               disabled={isRefreshing}
-              aria-label="Refresh conversation"
-              title="Refresh"
+              aria-label={t('inbox.thread.refreshAria')}
+              title={t('inbox.thread.refresh')}
               className={cn(
                 'inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-60'
               )}
@@ -816,7 +820,7 @@ export function MessageThread({
                 currentStatus?.color ?? 'text-slate-400'
               )}
             >
-              {currentStatus?.label ?? 'Status'}
+              {currentStatus ? t(currentStatus.labelKey) : t('inbox.status.label')}
               <ChevronDown className="h-3 w-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -829,7 +833,7 @@ export function MessageThread({
                   onClick={() => handleStatusChange(opt.value)}
                   className={cn('text-sm', opt.color)}
                 >
-                  {opt.label}
+                  {t(opt.labelKey)}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -853,7 +857,7 @@ export function MessageThread({
             >
               {profiles.length === 0 ? (
                 <DropdownMenuItem disabled className="text-sm text-slate-500">
-                  No teammates available
+                  {t('inbox.thread.noTeammates')}
                 </DropdownMenuItem>
               ) : (
                 profiles.map((p) => {
@@ -869,7 +873,7 @@ export function MessageThread({
                     >
                       <span className="flex-1">
                         {p.full_name}
-                        {p.user_id === user?.id ? ' (me)' : ''}
+                        {p.user_id === user?.id ? t('inbox.thread.me') : ''}
                       </span>
                       {isSelected && <Check className="ml-2 h-3 w-3" />}
                     </DropdownMenuItem>
@@ -883,7 +887,7 @@ export function MessageThread({
                     onClick={() => handleAssignChange(null)}
                     className="text-sm text-slate-400"
                   >
-                    Unassign
+                    {t('inbox.thread.unassign')}
                   </DropdownMenuItem>
                 </>
               )}
@@ -893,16 +897,19 @@ export function MessageThread({
       </div>
 
       {/* Messages Area */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
+      <div
+        ref={scrollRef}
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-4"
+      >
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <div className="border-primary h-5 w-5 animate-spin rounded-full border-2 border-t-transparent" />
           </div>
         ) : messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12">
-            <p className="text-sm text-slate-500">No messages yet</p>
-            <p className="text-xs text-slate-600">
-              Send a template to start the conversation
+            <p className="text-sm text-slate-500">{t('inbox.noMessagesYet')}</p>
+            <p className="px-4 text-center text-xs text-slate-600">
+              {t('inbox.thread.sendTemplateToStart')}
             </p>
           </div>
         ) : (

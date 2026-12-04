@@ -29,6 +29,7 @@ import {
   UserPlus,
   Workflow,
 } from "lucide-react";
+import { tStatic } from "@/lib/i18n/t";
 
 // ============================================================
 // Node-type union — single source of truth for every place the UI
@@ -65,52 +66,40 @@ export interface BuilderNode {
 // the user sees a node summary.
 // ============================================================
 
+// `label` é traduzido na hora da leitura (getter), conforme o idioma da
+// instalação. `slugBase` guarda o rótulo inglês original, usado só para
+// gerar o node_key de um bloco novo — assim o identificador continua igual
+// em qualquer idioma (ex.: "send_message", "if_else").
+function nodeMeta(
+  type: NodeType,
+  slugBase: string,
+  icon: typeof Workflow,
+  color: string,
+): { readonly label: string; slugBase: string; icon: typeof Workflow; color: string } {
+  return {
+    get label() {
+      return tStatic(`flows.node.${type}`);
+    },
+    slugBase,
+    icon,
+    color,
+  };
+}
+
 export const NODE_META: Record<
   NodeType,
-  { label: string; icon: typeof Workflow; color: string }
+  { readonly label: string; slugBase: string; icon: typeof Workflow; color: string }
 > = {
-  start: { label: "Start", icon: PlayCircle, color: "text-emerald-400" },
-  send_message: {
-    label: "Send message",
-    icon: MessageCircle,
-    color: "text-sky-400",
-  },
-  send_buttons: {
-    label: "Send buttons",
-    icon: ListChecks,
-    color: "text-primary",
-  },
-  send_list: {
-    label: "Send list",
-    icon: ListPlus,
-    color: "text-indigo-400",
-  },
-  send_media: {
-    label: "Send media",
-    icon: Paperclip,
-    color: "text-cyan-400",
-  },
-  collect_input: {
-    label: "Collect input",
-    icon: Inbox,
-    color: "text-teal-400",
-  },
-  condition: {
-    label: "If / else",
-    icon: GitFork,
-    color: "text-fuchsia-400",
-  },
-  set_tag: {
-    label: "Tag contact",
-    icon: Tag,
-    color: "text-pink-400",
-  },
-  handoff: {
-    label: "Handoff to agent",
-    icon: UserPlus,
-    color: "text-amber-400",
-  },
-  end: { label: "End", icon: Flag, color: "text-slate-400" },
+  start: nodeMeta("start", "Start", PlayCircle, "text-emerald-400"),
+  send_message: nodeMeta("send_message", "Send message", MessageCircle, "text-sky-400"),
+  send_buttons: nodeMeta("send_buttons", "Send buttons", ListChecks, "text-primary"),
+  send_list: nodeMeta("send_list", "Send list", ListPlus, "text-indigo-400"),
+  send_media: nodeMeta("send_media", "Send media", Paperclip, "text-cyan-400"),
+  collect_input: nodeMeta("collect_input", "Collect input", Inbox, "text-teal-400"),
+  condition: nodeMeta("condition", "If / else", GitFork, "text-fuchsia-400"),
+  set_tag: nodeMeta("set_tag", "Tag contact", Tag, "text-pink-400"),
+  handoff: nodeMeta("handoff", "Handoff to agent", UserPlus, "text-amber-400"),
+  end: nodeMeta("end", "End", Flag, "text-slate-400"),
 };
 
 // ============================================================
@@ -178,13 +167,22 @@ export function summarizeNode(node: BuilderNode): string | null {
         const rows = Array.isArray(s.rows) ? s.rows : [];
         return sum + rows.length;
       }, 0);
+      const options = tStatic(
+        rowCount === 1 ? "flows.sum.optionOne" : "flows.sum.optionOther",
+        { n: rowCount },
+      );
       if (text.length > 0) {
         return rowCount > 0
-          ? `${truncate(text, 50)} · ${rowCount} option${rowCount === 1 ? "" : "s"}`
+          ? `${truncate(text, 50)} · ${options}`
           : truncate(text);
       }
       return rowCount > 0
-        ? `${rowCount} option${rowCount === 1 ? "" : "s"} across ${sections.length} section${sections.length === 1 ? "" : "s"}`
+        ? `${options} ${tStatic(
+            sections.length === 1
+              ? "flows.sum.acrossSectionOne"
+              : "flows.sum.acrossSectionOther",
+            { n: sections.length },
+          )}`
         : null;
     }
     case "send_media": {
@@ -193,11 +191,14 @@ export function summarizeNode(node: BuilderNode): string | null {
       const filename = typeof cfg.filename === "string" ? cfg.filename : "";
       const url = typeof cfg.media_url === "string" ? cfg.media_url : "";
       const caption = typeof cfg.caption === "string" ? cfg.caption : "";
-      const label = mediaType
-        ? mediaType.charAt(0).toUpperCase() + mediaType.slice(1)
-        : "Media";
-      if (!url) return `${label} (no file uploaded)`;
-      const name = filename || url.split("/").pop() || "file";
+      const label =
+        mediaType === "image" || mediaType === "video" || mediaType === "document"
+          ? tStatic(`flows.sum.media.${mediaType}`)
+          : mediaType
+            ? mediaType.charAt(0).toUpperCase() + mediaType.slice(1)
+            : tStatic("flows.sum.media.media");
+      if (!url) return tStatic("flows.sum.noFile", { label });
+      const name = filename || url.split("/").pop() || tStatic("flows.sum.file");
       return caption
         ? `${label}: ${truncate(name, 30)} · ${truncate(caption, 40)}`
         : `${label}: ${truncate(name, 60)}`;
@@ -221,16 +222,18 @@ export function summarizeNode(node: BuilderNode): string | null {
             ? "field"
             : "var";
       const subjectStr =
-        subject === "tag" ? `has tag ${truncate(subjectKey, 24)}` : `${subject}.${subjectKey}`;
+        subject === "tag"
+          ? tStatic("flows.sum.hasTag", { tag: truncate(subjectKey, 24) })
+          : `${tStatic(`flows.sum.subject.${subject}`)}.${subjectKey}`;
       const op =
         cfg.operator === "equals"
           ? "=="
           : cfg.operator === "contains"
-            ? "contains"
+            ? tStatic("flows.sum.op.contains")
             : cfg.operator === "present"
-              ? "exists"
+              ? tStatic("flows.sum.op.exists")
               : cfg.operator === "absent"
-                ? "missing"
+                ? tStatic("flows.sum.op.missing")
                 : "";
       const value = typeof cfg.value === "string" ? cfg.value : "";
       const valStr =
@@ -240,12 +243,16 @@ export function summarizeNode(node: BuilderNode): string | null {
       return subject === "tag" ? subjectStr : `${subjectStr} ${op}${valStr}`;
     }
     case "set_tag": {
-      const mode = cfg.mode === "remove" ? "Remove" : "Add";
+      const remove = cfg.mode === "remove";
       const tagId = typeof cfg.tag_id === "string" ? cfg.tag_id : "";
       // No tag name available without an async lookup here; show a
       // short prefix of the UUID so users can disambiguate between
       // multiple set_tag nodes at a glance.
-      return tagId ? `${mode} tag ${tagId.slice(0, 8)}…` : `${mode} tag (none picked)`;
+      return tagId
+        ? tStatic(remove ? "flows.sum.removeTag" : "flows.sum.addTag", {
+            id: tagId.slice(0, 8),
+          })
+        : tStatic(remove ? "flows.sum.removeTagNone" : "flows.sum.addTagNone");
     }
     case "handoff": {
       const note = typeof cfg.note === "string" ? cfg.note : "";

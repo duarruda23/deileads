@@ -43,6 +43,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { useTranslations } from "@/hooks/use-translations";
 import { type ValidationIssue } from "@/lib/flows/validate";
 import {
   NODE_META,
@@ -80,6 +81,7 @@ export function FlowBuilder() {
     updateNodeConfig,
     removeNode: removeNodeCtx,
   } = useFlowEditor();
+  const { t } = useTranslations();
 
   // List-only UI state: which cards are expanded + scroll refs for
   // jump-to-node. The flash itself is read from context (flashKey)
@@ -162,16 +164,20 @@ export function FlowBuilder() {
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-white">
-            Nodes ({state.nodes.length})
+            {t("flows.builder.nodes", { n: state.nodes.length })}
           </h2>
           <AddNodeButton onAdd={addNode} />
         </div>
 
         {state.nodes.length === 0 ? (
           <div className="rounded-lg border border-dashed border-slate-700 bg-slate-900/50 p-8 text-center text-sm text-slate-400">
-            Add a <strong>Start</strong> node, then a <strong>Send buttons</strong>
-            {" "}node, then a <strong>Handoff</strong> — that&apos;s the welcome-menu
-            shape from the brief.
+            {t("flows.builder.emptyA")}{" "}
+            <strong>{t("flows.builder.emptyStart")}</strong>
+            {t("flows.builder.emptyB")}{" "}
+            <strong>{t("flows.builder.emptySendButtons")}</strong>
+            {t("flows.builder.emptyC")}{" "}
+            <strong>{t("flows.builder.emptyHandoff")}</strong>
+            {t("flows.builder.emptyD")}
           </div>
         ) : (
           state.nodes.map((node) => (
@@ -223,6 +229,7 @@ function KeywordsInput({
   keywords: string[];
   onChange: (keywords: string[]) => void;
 }) {
+  const { t } = useTranslations();
   const [draft, setDraft] = useState(keywords.join(", "));
 
   function commit() {
@@ -245,7 +252,7 @@ function KeywordsInput({
           commit();
         }
       }}
-      placeholder="support, help, hi"
+      placeholder={t("flows.builder.keywordsPlaceholder")}
       className="bg-slate-800"
     />
   );
@@ -264,12 +271,13 @@ function TriggerPanel({
   setState: React.Dispatch<React.SetStateAction<BuilderState>>;
   triggerIssues: ValidationIssue[];
 }) {
+  const { t } = useTranslations();
   return (
     <section className="rounded-lg border border-slate-800 bg-slate-900 p-4">
-      <h2 className="mb-3 text-sm font-semibold text-white">Trigger</h2>
+      <h2 className="mb-3 text-sm font-semibold text-white">{t("flows.builder.trigger")}</h2>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <div>
-          <label className="mb-1 block text-xs text-slate-400">When…</label>
+          <label className="mb-1 block text-xs text-slate-400">{t("flows.builder.when")}</label>
           <Select
             value={state.trigger_type}
             onValueChange={(v) =>
@@ -286,13 +294,13 @@ function TriggerPanel({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="keyword">
-                A message contains a keyword
+                {t("flows.builder.triggerKeyword")}
               </SelectItem>
               <SelectItem value="first_inbound_message">
-                Customer&apos;s first ever inbound message
+                {t("flows.builder.triggerFirst")}
               </SelectItem>
               <SelectItem value="manual">
-                Manual only (no auto-trigger)
+                {t("flows.builder.triggerManual")}
               </SelectItem>
             </SelectContent>
           </Select>
@@ -300,7 +308,7 @@ function TriggerPanel({
         {state.trigger_type === "keyword" && (
           <div>
             <label className="mb-1 block text-xs text-slate-400">
-              Keywords (comma-separated)
+              {t("flows.builder.keywordsLabel")}
             </label>
             <KeywordsInput
               keywords={
@@ -340,19 +348,20 @@ function EntryPicker({
   state: BuilderState;
   setState: React.Dispatch<React.SetStateAction<BuilderState>>;
 }) {
+  const { t } = useTranslations();
   if (state.nodes.length === 0) return null;
   return (
-    <section className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-900 p-3">
+    <section className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-800 bg-slate-900 p-3">
       <CornerDownRight className="h-4 w-4 shrink-0 text-primary" />
-      <span className="text-xs text-slate-400">Entry node:</span>
+      <span className="text-xs text-slate-400">{t("flows.builder.entryNode")}</span>
       <NodeKeySelect
         value={state.entry_node_id}
         nodes={state.nodes}
         onChange={(key) =>
           setState((s) => ({ ...s, entry_node_id: key }))
         }
-        placeholder="Pick the first node…"
-        className="flex-1 max-w-xs"
+        placeholder={t("flows.builder.pickFirst")}
+        className="min-w-0 flex-1 max-w-xs"
       />
     </section>
   );
@@ -389,6 +398,7 @@ function NodeCard({
   onRemove: () => void;
   onSetEntry: () => void;
 }) {
+  const { t } = useTranslations();
   const meta = NODE_META[node.node_type];
   const hasError = issues.some((i) => i.severity === "error");
   const preview = summarizeNode(node);
@@ -413,11 +423,11 @@ function NodeCard({
       >
         <meta.icon className={cn("h-4 w-4 shrink-0", meta.color)} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-sm font-medium text-white">
               {meta.label}
             </span>
-            <code className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+            <code className="min-w-0 truncate rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
               {node.node_key}
             </code>
             {isEntry && (
@@ -425,7 +435,7 @@ function NodeCard({
                 variant="outline"
                 className="border-primary/40 bg-primary/10 text-[10px] text-primary"
               >
-                Entry
+                {t("flows.builder.entry")}
               </Badge>
             )}
           </div>
@@ -452,11 +462,11 @@ function NodeCard({
             onUpdate={onUpdate}
             onUpdateConfig={onUpdateConfig}
           />
-          <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-3">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
             <div className="flex items-center gap-2">
               {!isEntry && (
                 <Button variant="ghost" size="sm" onClick={onSetEntry}>
-                  Set as entry
+                  {t("flows.builder.setEntry")}
                 </Button>
               )}
             </div>
@@ -467,7 +477,7 @@ function NodeCard({
               className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Remove node
+              {t("flows.builder.removeNode")}
             </Button>
           </div>
           {issues.length > 0 && (
@@ -500,6 +510,7 @@ function NodeConfigWithAdvanced({
   onUpdate: (patch: Partial<BuilderNode>) => void;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
 }) {
+  const { t } = useTranslations();
   const [showAdvanced, setShowAdvanced] = useState(false);
   const hasReplyIds =
     node.node_type === "send_buttons" || node.node_type === "send_list";
@@ -522,13 +533,13 @@ function NodeConfigWithAdvanced({
           ) : (
             <ChevronDown className="h-3 w-3" />
           )}
-          {showAdvanced ? "Hide" : "Show"} advanced
+          {showAdvanced ? t("flows.builder.hideAdvanced") : t("flows.builder.showAdvanced")}
         </button>
         {showAdvanced && (
           <div className="mt-3 flex flex-col gap-3">
             <div>
               <label className="mb-1 block text-xs text-slate-400">
-                Node key (internal identifier — keep stable for analytics)
+                {t("flows.builder.nodeKeyLabel")}
               </label>
               <Input
                 value={node.node_key}
@@ -540,9 +551,7 @@ function NodeConfigWithAdvanced({
             </div>
             {hasReplyIds && (
               <p className="text-[10px] text-slate-500">
-                Reply IDs for each option are shown inline above. They&apos;re
-                returned by WhatsApp when a customer taps; you usually don&apos;t
-                need to touch them.
+                {t("flows.builder.replyIdsHint")}
               </p>
             )}
           </div>
@@ -558,6 +567,7 @@ function NodeConfigWithAdvanced({
 // ============================================================
 
 function AddNodeButton({ onAdd }: { onAdd: (type: NodeType) => void }) {
+  const { t } = useTranslations();
   const types: NodeType[] = [
     "start",
     "send_buttons",
@@ -574,16 +584,16 @@ function AddNodeButton({ onAdd }: { onAdd: (type: NodeType) => void }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800"
-        aria-label="Add node"
+        aria-label={t("flows.builder.addNode")}
       >
         <Plus className="h-3.5 w-3.5" />
-        Add node
+        {t("flows.builder.addNode")}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="border-slate-700 bg-slate-900">
-        {types.map((t) => {
-          const meta = NODE_META[t];
+        {types.map((type) => {
+          const meta = NODE_META[type];
           return (
-            <DropdownMenuItem key={t} onClick={() => onAdd(t)}>
+            <DropdownMenuItem key={type} onClick={() => onAdd(type)}>
               <meta.icon className={cn("h-3.5 w-3.5", meta.color)} />
               {meta.label}
             </DropdownMenuItem>

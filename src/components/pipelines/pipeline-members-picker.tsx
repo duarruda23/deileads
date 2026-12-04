@@ -1,6 +1,7 @@
 'use client';
 
 import { Label } from '@/components/ui/label';
+import { useTranslations } from '@/hooks/use-translations';
 
 export interface MemberOption {
   id: string;
@@ -22,20 +23,20 @@ export function PipelineMembersPicker({
   value: string[];
   onChange: (next: string[]) => void;
 }) {
+  const { t } = useTranslations();
   function toggle(id: string) {
     onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
   }
 
   return (
     <div className="grid gap-2">
-      <Label className="text-slate-300">Responsáveis</Label>
-      <p className="text-xs text-slate-400">
-        Quem assumir um lead poderá mandá-lo pra este funil. Sem ninguém
-        marcado, é um funil geral da equipe.
-      </p>
+      <Label className="text-slate-300">{t('pipelines.members.label')}</Label>
+      <p className="text-xs text-slate-400">{t('pipelines.members.hint')}</p>
       <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-slate-700 bg-slate-800/50 p-2">
         {people.length === 0 && (
-          <p className="px-1 text-xs text-slate-500">Nenhum membro na conta.</p>
+          <p className="px-1 text-xs text-slate-500">
+            {t('pipelines.members.empty')}
+          </p>
         )}
         {people.map((p) => (
           <label
@@ -48,7 +49,7 @@ export function PipelineMembersPicker({
               onChange={() => toggle(p.id)}
               className="accent-primary"
             />
-            {p.full_name || p.email}
+            <span className="min-w-0 truncate">{p.full_name || p.email}</span>
           </label>
         ))}
       </div>

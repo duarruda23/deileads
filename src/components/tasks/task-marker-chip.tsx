@@ -3,6 +3,7 @@
 import { CalendarX2 } from 'lucide-react';
 import { formatDue, type TaskMarker } from '@/lib/tasks/status';
 import { getTaskType } from '@/lib/tasks/task-types';
+import { tStatic } from '@/lib/i18n/t';
 
 export interface MarkerTask {
   id: string;
@@ -32,19 +33,19 @@ export function TaskMarkerChip({ marker }: { marker: TaskMarker<MarkerTask> }) {
         className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${STYLES.none}`}
       >
         <CalendarX2 className="h-3 w-3" />
-        Sem tarefa
+        {tStatic('tasks.marker.none')}
       </span>
     );
   }
 
   const task = marker.task!;
   const type = getTaskType(task.task_type);
-  const label = task.due_at ? formatDue(task.due_at) : 'Sem data';
+  const label = task.due_at ? formatDue(task.due_at) : tStatic('tasks.marker.noDate');
   const extra = marker.openCount > 1 ? ` +${marker.openCount - 1}` : '';
 
   return (
     <span
-      title={`${task.title}${marker.openCount > 1 ? ` (${marker.openCount} tarefas abertas)` : ''}`}
+      title={`${task.title}${marker.openCount > 1 ? ` (${tStatic('tasks.marker.openCount', { n: marker.openCount })})` : ''}`}
       className={`inline-flex max-w-full items-center gap-1 truncate rounded-full px-2 py-0.5 text-[10px] font-medium ${STYLES[marker.state]}`}
     >
       <type.icon className="h-3 w-3 shrink-0" />

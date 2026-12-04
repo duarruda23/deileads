@@ -15,6 +15,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { KeyRound, CheckCircle, AlertTriangle } from "lucide-react";
+import { tStatic as t } from "@/lib/i18n/t";
+import { translateAuthError } from "@/components/auth/auth-error";
 
 const MIN_LENGTH = 8;
 
@@ -44,11 +46,11 @@ export default function ResetPasswordPage() {
     setError(null);
 
     if (password.length < MIN_LENGTH) {
-      setError(`A senha precisa ter pelo menos ${MIN_LENGTH} caracteres`);
+      setError(t("auth.reset.minLength", { n: MIN_LENGTH }));
       return;
     }
     if (password !== confirmPassword) {
-      setError("As senhas não coincidem");
+      setError(t("auth.passwordsDontMatch"));
       return;
     }
 
@@ -56,7 +58,7 @@ export default function ResetPasswordPage() {
     const { error } = await supabase.auth.updateUser({ password });
 
     if (error) {
-      setError(error.message);
+      setError(translateAuthError(error.message));
       setLoading(false);
       return;
     }
@@ -75,10 +77,10 @@ export default function ResetPasswordPage() {
               <CheckCircle className="h-6 w-6 text-primary" />
             </div>
             <CardTitle className="text-xl text-white">
-              Senha atualizada
+              {t("auth.reset.updatedTitle")}
             </CardTitle>
             <CardDescription className="text-slate-400">
-              Entrando no sistema...
+              {t("auth.reset.enteringApp")}
             </CardDescription>
           </CardHeader>
         </Card>
@@ -95,17 +97,16 @@ export default function ResetPasswordPage() {
               <AlertTriangle className="h-6 w-6 text-red-400" />
             </div>
             <CardTitle className="text-xl text-white">
-              Link inválido ou expirado
+              {t("auth.reset.invalidTitle")}
             </CardTitle>
             <CardDescription className="text-slate-400">
-              O link de redefinição vale por 1 hora e só pode ser usado uma
-              vez. Peça um novo.
+              {t("auth.reset.invalidBody")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Link href="/forgot-password">
               <Button className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
-                Pedir novo link
+                {t("auth.reset.requestNew")}
               </Button>
             </Link>
           </CardContent>
@@ -122,10 +123,10 @@ export default function ResetPasswordPage() {
             <KeyRound className="h-6 w-6 text-primary" />
           </div>
           <CardTitle className="text-xl text-white">
-            Criar nova senha
+            {t("auth.reset.title")}
           </CardTitle>
           <CardDescription className="text-slate-400">
-            Escolha uma senha nova para a sua conta
+            {t("auth.reset.subtitle")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -138,12 +139,12 @@ export default function ResetPasswordPage() {
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="password" className="text-slate-300">
-                Nova senha
+                {t("auth.reset.newPassword")}
               </Label>
               <Input
                 id="password"
                 type="password"
-                placeholder="Pelo menos 8 caracteres"
+                placeholder={t("auth.reset.newPasswordPlaceholder", { n: MIN_LENGTH })}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -154,12 +155,12 @@ export default function ResetPasswordPage() {
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="confirm-password" className="text-slate-300">
-                Confirmar senha
+                {t("auth.confirmPassword")}
               </Label>
               <Input
                 id="confirm-password"
                 type="password"
-                placeholder="Digite a nova senha de novo"
+                placeholder={t("auth.reset.confirmPlaceholder")}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
@@ -173,7 +174,7 @@ export default function ResetPasswordPage() {
               disabled={loading || hasSession === null}
               className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
-              {loading ? "Salvando..." : "Salvar nova senha"}
+              {loading ? t("auth.reset.saving") : t("auth.reset.save")}
             </Button>
           </form>
 
@@ -181,7 +182,7 @@ export default function ResetPasswordPage() {
             href="/login"
             className="mt-6 flex items-center justify-center gap-2 text-sm text-slate-400 hover:text-slate-300"
           >
-            Voltar para o login
+            {t("auth.backToSignIn")}
           </Link>
         </CardContent>
       </Card>

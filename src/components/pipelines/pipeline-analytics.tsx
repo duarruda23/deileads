@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/use-auth";
 import { formatCurrency } from "@/lib/currency";
+import { formatNumber, formatPercent } from "@/lib/format";
+import { useTranslations } from "@/hooks/use-translations";
 
 interface PipelineAnalyticsProps {
   stages: PipelineStage[];
@@ -47,6 +49,7 @@ function computeStageProbability(
 
 export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
   const { defaultCurrency } = useAuth();
+  const { t } = useTranslations();
   const sortedStages = useMemo(
     () => [...stages].sort((a, b) => a.position - b.position),
     [stages],
@@ -96,39 +99,43 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
       <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:grid-cols-3 xl:grid-cols-6">
         <Metric
           icon={<BarChart3 className="h-4 w-4 text-slate-400" />}
-          label="Total Deals"
-          value={String(stats.totalCount)}
-          tooltip="Count of every deal in this pipeline that isn't marked as Lost. Won deals are still included."
+          label={t("pipelines.metric.totalDeals")}
+          value={formatNumber(stats.totalCount)}
+          tooltip={t("pipelines.metric.totalDealsTip")}
         />
         <Metric
           icon={<DollarSign className="h-4 w-4 text-primary" />}
-          label="Pipeline Value"
+          label={t("pipelines.metric.pipelineValue")}
           value={formatCurrency(stats.totalValue, defaultCurrency)}
-          tooltip="Sum of the dollar values of all deals in this pipeline, excluding deals marked as Lost."
+          tooltip={t("pipelines.metric.pipelineValueTip")}
         />
         <Metric
           icon={<Target className="h-4 w-4 text-blue-400" />}
-          label="Avg Deal Size"
+          label={t("pipelines.metric.avgDealSize")}
           value={formatCurrency(stats.avgValue, defaultCurrency)}
-          tooltip="Pipeline Value divided by Total Deals — the average value of a single non-lost deal."
+          tooltip={t("pipelines.metric.avgDealSizeTip")}
         />
         <Metric
           icon={<TrendingUp className="h-4 w-4 text-purple-400" />}
-          label="Weighted Value"
+          label={t("pipelines.metric.weightedValue")}
           value={formatCurrency(stats.weightedValue, defaultCurrency)}
-          tooltip="Expected revenue: each open deal's value × its stage probability. First stage ≈ 10%, stages progress up to 90%, Won = 100%. Lost deals are excluded."
+          tooltip={t("pipelines.metric.weightedValueTip", {
+            first: formatPercent(10),
+            last: formatPercent(90),
+            won: formatPercent(100),
+          })}
         />
         <Metric
           icon={<Trophy className="h-4 w-4 text-primary" />}
-          label="Won This Month"
-          value={String(stats.wonThisMonth)}
-          tooltip="Deals marked as Won since the first day of the current month."
+          label={t("pipelines.metric.wonThisMonth")}
+          value={formatNumber(stats.wonThisMonth)}
+          tooltip={t("pipelines.metric.wonThisMonthTip")}
         />
         <Metric
           icon={<XCircle className="h-4 w-4 text-red-400" />}
-          label="Lost This Month"
-          value={String(stats.lostThisMonth)}
-          tooltip="Deals marked as Lost since the first day of the current month."
+          label={t("pipelines.metric.lostThisMonth")}
+          value={formatNumber(stats.lostThisMonth)}
+          tooltip={t("pipelines.metric.lostThisMonthTip")}
         />
       </div>
     </TooltipProvider>
@@ -146,17 +153,18 @@ function Metric({
   value: string;
   tooltip: string;
 }) {
+  const { t } = useTranslations();
   return (
-    <div className="rounded-lg bg-slate-800/50 p-3">
+    <div className="min-w-0 rounded-lg bg-slate-800/50 p-3">
       <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-400">
         {icon}
-        <span>{label}</span>
+        <span className="min-w-0 truncate">{label}</span>
         <Tooltip>
           <TooltipTrigger
             render={
               <button
                 type="button"
-                aria-label={`How ${label} is calculated`}
+                aria-label={t("pipelines.metric.howCalculated", { label })}
                 className="ml-auto text-slate-500 hover:text-slate-300 focus:outline-none"
               />
             }
@@ -168,7 +176,9 @@ function Metric({
           </TooltipContent>
         </Tooltip>
       </div>
-      <p className="mt-1 text-base font-semibold text-white">{value}</p>
+      <p className="mt-1 truncate text-base font-semibold text-white" title={value}>
+        {value}
+      </p>
     </div>
   );
 }

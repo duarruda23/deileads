@@ -24,6 +24,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, AlertTriangle } from 'lucide-react';
+import { useTranslations } from '@/hooks/use-translations';
+import { formatPhone } from '@/lib/format';
 
 interface ContactFormProps {
   open: boolean;
@@ -47,6 +49,7 @@ export function ContactForm({
   const supabase = createClient();
   const { accountId, profile, canManageMembers } = useAuth();
   const isEdit = !!contact;
+  const { t } = useTranslations();
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -145,14 +148,14 @@ export function ContactForm({
     e.preventDefault();
 
     if (!phone.trim()) {
-      toast.error('Phone number is required');
+      toast.error(t('contacts.form.toastPhoneRequired'));
       return;
     }
 
     // Hard-block an exact duplicate on create (the DB unique index is
     // the real backstop; this avoids a round-trip + a raw error toast).
     if (!isEdit && dupMatch?.exact) {
-      toast.error('A contact with this phone number already exists');
+      toast.error(t('contacts.form.toastDuplicate'));
       return;
     }
 
@@ -163,8 +166,8 @@ export function ContactForm({
         data: { session },
       } = await supabase.auth.getSession();
       const user = session?.user;
-      if (!user) throw new Error('Not authenticated');
-      if (!accountId) throw new Error('Your profile is not linked to an account.');
+      if (!user) throw new Error(t('contacts.form.errNotAuthenticated'));
+      if (!accountId) throw new Error(t('contacts.form.errNoAccount'));
 
       let contactId = contact?.id;
 
@@ -187,7 +190,7 @@ export function ContactForm({
         // false "Contact updated" success toast on a write that
         // never actually persisted.
         if (!updated || updated.length === 0) {
-          throw new Error("You don't have permission to edit this contact");
+          throw new Error(t('contacts.form.errNoEditPermission'));
         }
       } else {
         const { data, error } = await supabase
@@ -230,7 +233,9 @@ export function ContactForm({
         }
       }
 
-      toast.success(isEdit ? 'Contact updated' : 'Contact created');
+      toast.success(
+        isEdit ? t('contacts.form.toastUpdated') : t('contacts.form.toastCreated')
+      );
       onOpenChange(false);
       onSaved();
     } catch (err: unknown) {
@@ -239,7 +244,7 @@ export function ContactForm({
       // normalizes equal). Surface it as the friendly duplicate notice
       // and, for new contacts, point the user at the existing record.
       if (isUniqueViolation(err)) {
-        toast.error('A contact with this phone number already exists');
+        toast.error(t('contacts.form.toastDuplicate'));
         if (!isEdit && accountId) {
           const existing = await findExistingContact(
             supabase,
@@ -250,7 +255,8 @@ export function ContactForm({
         }
         return;
       }
-      const message = err instanceof Error ? err.message : 'Failed to save contact';
+      const message =
+        err instanceof Error ? err.message : t('contacts.form.toastSaveFailed');
       toast.error(message);
     } finally {
       setSaving(false);
@@ -259,35 +265,35 @@ export function ContactForm({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-slate-900 border-slate-700 text-slate-200 sm:max-w-md">
+      <DialogContent className="bg-slate-900 border-slate-700 text-slate-200 sm:max-w-md max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-white">
-            {isEdit ? 'Edit Contact' : 'Add Contact'}
+            {isEdit ? t('contacts.form.editTitle') : t('contacts.form.addTitle')}
           </DialogTitle>
           <DialogDescription className="text-slate-400">
             {isEdit
-              ? 'Update the contact details below.'
-              : 'Fill in the details to create a new contact.'}
+              ? t('contacts.form.editDescription')
+              : t('contacts.form.addDescription')}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="cf-name" className="text-slate-300">
-              Name
+              {t('contacts.form.name')}
             </Label>
             <Input
               id="cf-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="John Doe"
+              placeholder={t('contacts.form.namePlaceholder')}
               className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
             />
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="cf-phone" className="text-slate-300">
-              Phone <span className="text-red-400">*</span>
+              {t('contacts.form.phone')} <span className="text-red-400">*</span>
             </Label>
             <Input
               id="cf-phone"
@@ -297,7 +303,8 @@ export function ContactForm({
                 if (dupMatch) setDupMatch(null);
               }}
               onBlur={checkDuplicate}
-              placeholder="+1 234 567 8900"
+              placeholder={t('contacts.form.phonePlaceholder')}
+              inputMode="tel"
               className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
             />
             {dupMatch ? (
@@ -312,8 +319,8 @@ export function ContactForm({
                 <div className="space-y-1">
                   <p>
                     {dupMatch.exact
-                      ? 'A contact with this phone number already exists.'
-                      : 'A contact with a very similar number already exists.'}
+                      ? t('contacts.form.dupExact')
+                      : t('contacts.form.dupSimilar')}
                   </p>
                   {onViewExisting && (
                     <button
@@ -321,41 +328,45 @@ export function ContactForm({
                       onClick={() => onViewExisting(dupMatch.contact.id)}
                       className="font-medium underline underline-offset-2 hover:no-underline"
                     >
-                      View {dupMatch.contact.name || dupMatch.contact.phone}
+                      {t('contacts.form.viewExisting', {
+                        name:
+                          dupMatch.contact.name ||
+                          formatPhone(dupMatch.contact.phone),
+                      })}
                     </button>
                   )}
                 </div>
               </div>
             ) : (
               <p className="text-xs text-slate-500">
-                Include country code, e.g. +1 for US
+                {t('contacts.form.phoneHint')}
               </p>
             )}
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="cf-email" className="text-slate-300">
-              Email
+              {t('contacts.form.email')}
             </Label>
             <Input
               id="cf-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="john@example.com"
+              placeholder={t('contacts.form.emailPlaceholder')}
               className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
             />
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="cf-company" className="text-slate-300">
-              Company
+              {t('contacts.form.company')}
             </Label>
             <Input
               id="cf-company"
               value={company}
               onChange={(e) => setCompany(e.target.value)}
-              placeholder="Acme Inc."
+              placeholder={t('contacts.form.companyPlaceholder')}
               className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500"
             />
           </div>
@@ -363,7 +374,7 @@ export function ContactForm({
           {!isEdit && canManageMembers && (
             <div className="space-y-2">
               <Label htmlFor="cf-owner" className="text-slate-300">
-                Assign to
+                {t('contacts.form.assignTo')}
               </Label>
               <select
                 id="cf-owner"
@@ -371,10 +382,10 @@ export function ContactForm({
                 onChange={(e) => setOwnerId(e.target.value)}
                 className="h-9 w-full rounded-md border border-slate-700 bg-slate-800 px-2.5 text-sm text-white outline-none focus:border-primary"
               >
-                <option value="">Leave unclaimed (lead pool)</option>
+                <option value="">{t('contacts.form.leaveUnclaimed')}</option>
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.full_name || 'Unnamed'}
+                    {m.full_name || t('contacts.unnamed')}
                   </option>
                 ))}
               </select>
@@ -382,15 +393,15 @@ export function ContactForm({
           )}
 
           <div className="space-y-2">
-            <Label className="text-slate-300">Tags</Label>
+            <Label className="text-slate-300">{t('contacts.form.tags')}</Label>
             {loadingTags ? (
               <div className="flex items-center gap-2 text-slate-500 text-sm">
                 <Loader2 className="size-3 animate-spin" />
-                Loading tags...
+                {t('contacts.form.loadingTags')}
               </div>
             ) : tags.length === 0 ? (
               <p className="text-xs text-slate-500">
-                No tags available. Create tags in Settings.
+                {t('contacts.form.noTags')}
               </p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
@@ -427,7 +438,7 @@ export function ContactForm({
               onClick={() => onOpenChange(false)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancel
+              {t('contacts.cancel')}
             </Button>
             <Button
               type="submit"
@@ -435,7 +446,7 @@ export function ContactForm({
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {saving && <Loader2 className="size-4 animate-spin" />}
-              {isEdit ? 'Update' : 'Create'}
+              {isEdit ? t('contacts.form.update') : t('contacts.form.create')}
             </Button>
           </DialogFooter>
         </form>

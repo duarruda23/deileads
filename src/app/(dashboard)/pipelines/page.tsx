@@ -55,16 +55,22 @@ import { toast } from 'sonner';
 import { useCan } from '@/hooks/use-can';
 import { useAuth } from '@/hooks/use-auth';
 import { GatedButton } from '@/components/ui/gated-button';
+import { useTranslations } from '@/hooks/use-translations';
+import type { DictKey } from '@/lib/i18n/dictionaries';
+import { formatNumber, formatPhone } from '@/lib/format';
 
-const SOURCE_LABELS: Record<string, string> = {
-  whatsapp: 'WhatsApp',
-  instagram: 'Instagram',
-  site_form: 'Site Form',
-  meta_leadgen: 'Meta Lead Ads',
-  hotmart: 'Hotmart',
-  manual: 'Manual',
-  import: 'Imported',
-};
+// Rótulos das origens do lead. Função (e não constante) para traduzir no render.
+function sourceLabels(t: (key: DictKey) => string): Record<string, string> {
+  return {
+    whatsapp: 'WhatsApp',
+    instagram: 'Instagram',
+    site_form: t('pipelines.source.site_form'),
+    meta_leadgen: 'Meta Lead Ads',
+    hotmart: 'Hotmart',
+    manual: t('pipelines.source.manual'),
+    import: t('pipelines.source.import'),
+  };
+}
 
 // Pipeline creation is admin-class (settings-tier write under
 // the new RLS); deal creation is operational and only requires
@@ -92,7 +98,8 @@ const SPEC_DEFAULT_STAGES = [
 ];
 
 export default function PipelinesPage() {
-  useDocumentTitle('Pipelines');
+  const { t } = useTranslations();
+  useDocumentTitle(t('pipelines.pageTitle'));
   const supabase = createClient();
   const canManagePipelines = useCan('manage-pipelines');
   const canCreateDeals = useCan('send-messages');
@@ -187,7 +194,7 @@ export default function PipelinesPage() {
           .order('created_at', { ascending: false })
           .range(from, from + 499);
         if (error) {
-          toast.error('Falha ao carregar negócios');
+          toast.error(t('pipelines.toastLoadDealsFailed'));
           break;
         }
         result.push(...((data ?? []) as Deal[]));
@@ -195,7 +202,7 @@ export default function PipelinesPage() {
       }
       return result;
     },
-    [supabase]
+    [supabase, t]
   );
 
   const refreshMembers = useCallback(async () => {
@@ -408,7 +415,7 @@ export default function PipelinesPage() {
         .update({ stage_id: newStageId })
         .eq('id', dealId);
       if (error) {
-        toast.error('Failed to move deal');
+        toast.error(t('pipelines.toastMoveFailed'));
         refreshDeals();
         return;
       }
@@ -424,38 +431,48 @@ export default function PipelinesPage() {
         // offer to schedule it right there (not for won/lost stages).
         const stage = stagesRef.current.find((s) => s.id === newStageId);
         if (stage && stage.stage_type === 'open' && moved.contact_id) {
-          toast(`Movido para ${stage.name}`, {
+          toast(t('pipelines.toastMovedTo', { stage: stage.name }), {
             action: {
-              label: 'Agendar próxima tarefa',
+              label: t('pipelines.toastScheduleNext'),
               onClick: () =>
                 setTaskTarget({
                   contactId: moved.contact_id!,
                   contactLabel:
-                    moved.contact?.name || moved.contact?.phone || moved.title,
+                    moved.contact?.name ||
+                    (moved.contact?.phone
+                      ? formatPhone(moved.contact.phone)
+                      : '') ||
+                    moved.title,
                   dealId: moved.id,
                   assignedTo: moved.assigned_to,
-                  hint: `Próximo passo de ${moved.title} em ${stage.name}`,
+                  hint: t('pipelines.taskHintNextStep', {
+                    deal: moved.title,
+                    stage: stage.name,
+                  }),
                 }),
             },
           });
         }
       }
     },
-    [supabase, refreshDeals]
+    [supabase, refreshDeals, t]
   );
 
   const handleAddTask = useCallback((deal: Deal) => {
     if (!deal.contact_id) {
-      toast.error('Esse negócio não tem contato ligado');
+      toast.error(t('pipelines.toastNoContact'));
       return;
     }
     setTaskTarget({
       contactId: deal.contact_id,
-      contactLabel: deal.contact?.name || deal.contact?.phone || deal.title,
+      contactLabel:
+        deal.contact?.name ||
+        (deal.contact?.phone ? formatPhone(deal.contact.phone) : '') ||
+        deal.title,
       dealId: deal.id,
       assignedTo: deal.assigned_to,
     });
-  }, []);
+  }, [t]);
 
   const handleAddDeal = useCallback(
     (stageId?: string) => {
@@ -487,7 +504,7 @@ export default function PipelinesPage() {
     }
     // pipelines.account_id is NOT NULL post-017 with no DB default.
     if (!accountId) {
-      toast.error('Your profile is not linked to an account.');
+      toast.error(t('pipelines.toastNoAccount'));
       setCreating(false);
       return;
     }
@@ -499,7 +516,7 @@ export default function PipelinesPage() {
       .single();
 
     if (error || !pipeline) {
-      toast.error('Failed to create pipeline');
+      toast.error(t('pipelines.toastCreateFailed'));
       setCreating(false);
       return;
     }
@@ -521,7 +538,7 @@ export default function PipelinesPage() {
         newPipelineMembers
       );
       if (membersError) {
-        toast.error('Funil criado, mas não foi possível salvar os responsáveis');
+        toast.error(t('pipelines.toastMembersFailed'));
       }
       await refreshMembers();
     }
@@ -532,7 +549,7 @@ export default function PipelinesPage() {
     setSelectedPipelineId(pipeline.id);
     await refreshPipelines();
     setCreating(false);
-    toast.success('Pipeline created');
+    toast.success(t('pipelines.toastCreated'));
   }
 
   const selectedPipeline = pipelines.find((p) => p.id === selectedPipelineId);
@@ -643,11 +660,11 @@ export default function PipelinesPage() {
           <div className="h-8 w-48 animate-pulse rounded bg-slate-800" />
           <div className="h-9 w-28 animate-pulse rounded-lg bg-slate-800" />
         </div>
-        <div className="flex gap-3">
+        <div className="flex gap-3 overflow-hidden">
           {[1, 2, 3, 4, 5].map((i) => (
             <div
               key={i}
-              className="h-96 w-72 animate-pulse rounded-xl bg-slate-800/50"
+              className="h-96 w-72 shrink-0 animate-pulse rounded-xl bg-slate-800/50"
             />
           ))}
         </div>
@@ -659,23 +676,23 @@ export default function PipelinesPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 max-w-full items-center gap-3">
           {/* Pipeline selector dropdown */}
           <DropdownMenu>
-            <DropdownMenuTrigger className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white transition-colors hover:bg-slate-800 data-[popup-open]:bg-slate-800">
-              <GitBranch className="text-primary h-4 w-4" />
-              <span className="font-semibold">
-                {selectedPipeline?.name ?? 'Select Pipeline'}
+            <DropdownMenuTrigger className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white transition-colors hover:bg-slate-800 data-[popup-open]:bg-slate-800">
+              <GitBranch className="text-primary h-4 w-4 shrink-0" />
+              <span className="truncate font-semibold">
+                {selectedPipeline?.name ?? t('pipelines.selectPipeline')}
               </span>
-              <ChevronDown className="h-4 w-4 text-slate-400" />
+              <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="start"
-              className="w-64 border-slate-700 bg-slate-900 text-slate-200"
+              className="w-64 max-w-[calc(100vw-2rem)] border-slate-700 bg-slate-900 text-slate-200"
             >
               {pipelines.length === 0 && (
                 <DropdownMenuItem disabled className="text-slate-500">
-                  No pipelines yet
+                  {t('pipelines.noPipelinesYet')}
                 </DropdownMenuItem>
               )}
               {pipelines.map((p) => (
@@ -713,7 +730,7 @@ export default function PipelinesPage() {
                   className="text-slate-300"
                 >
                   <Settings className="mr-2 h-3.5 w-3.5" />
-                  Manage Pipelines
+                  {t('pipelines.managePipelines')}
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
@@ -721,34 +738,36 @@ export default function PipelinesPage() {
 
           <a
             href="/contacts?pool=1"
-            className="inline-flex items-center gap-2 rounded-lg border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-sm text-amber-300 transition-colors hover:bg-amber-950/50"
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-amber-700/50 bg-amber-950/30 px-3 py-2 text-sm text-amber-300 transition-colors hover:bg-amber-950/50"
           >
             <Users className="h-4 w-4" />
-            <span className="font-semibold">{poolCount}</span>
-            <span className="hidden sm:inline">leads disponíveis</span>
+            <span className="font-semibold">{formatNumber(poolCount)}</span>
+            <span className="hidden sm:inline">
+              {t('pipelines.leadsAvailable')}
+            </span>
           </a>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <GatedButton
             variant="outline"
             canAct={canManagePipelines}
-            gateReason="create pipelines"
+            gateReason={t('pipelines.gateCreatePipelines')}
             onClick={() => setNewPipelineOpen(true)}
             className="border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
           >
             <Plus className="mr-1 h-4 w-4" />
-            Add Pipeline
+            {t('pipelines.addPipeline')}
           </GatedButton>
           <GatedButton
             canAct={canCreateDeals}
-            gateReason="create deals"
+            gateReason={t('pipelines.gateCreateDeals')}
             disabled={!selectedPipelineId || stages.length === 0}
             onClick={() => handleAddDeal()}
             className="bg-primary text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="mr-1 h-4 w-4" />
-            Add Deal
+            {t('pipelines.addDeal')}
           </GatedButton>
         </div>
       </div>
@@ -758,19 +777,19 @@ export default function PipelinesPage() {
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-700 py-20">
           <GitBranch className="h-12 w-12 text-slate-600" />
           <h3 className="mt-4 text-lg font-medium text-white">
-            No pipelines yet
+            {t('pipelines.noPipelinesYet')}
           </h3>
-          <p className="mt-2 text-sm text-slate-400">
-            Create a pipeline to start tracking deals
+          <p className="mt-2 px-4 text-center text-sm text-slate-400">
+            {t('pipelines.emptyHint')}
           </p>
           <GatedButton
             canAct={canManagePipelines}
-            gateReason="create pipelines"
+            gateReason={t('pipelines.gateCreatePipelines')}
             onClick={() => setNewPipelineOpen(true)}
             className="bg-primary text-primary-foreground hover:bg-primary/90 mt-4"
           >
             <Plus className="mr-1 h-4 w-4" />
-            Create Pipeline
+            {t('pipelines.createPipeline')}
           </GatedButton>
         </div>
       ) : (
@@ -782,7 +801,7 @@ export default function PipelinesPage() {
               <Input
                 value={filterSearch}
                 onChange={(e) => setFilterSearch(e.target.value)}
-                placeholder="Search deals or contacts…"
+                placeholder={t('pipelines.searchPlaceholder')}
                 className="border-slate-700 bg-slate-900 pl-8 text-white placeholder:text-slate-500"
               />
             </div>
@@ -791,7 +810,7 @@ export default function PipelinesPage() {
               <DropdownMenu>
                 <DropdownMenuTrigger className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 transition-colors hover:bg-slate-800 data-[popup-open]:bg-slate-800">
                   <Filter className="h-3.5 w-3.5" />
-                  Tags
+                  {t('pipelines.filterTags')}
                   {filterTagIds.size > 0 && (
                     <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-xs">
                       {filterTagIds.size}
@@ -825,9 +844,9 @@ export default function PipelinesPage() {
               <select
                 value={filterAssignedTo}
                 onChange={(e) => setFilterAssignedTo(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200"
+                className="max-w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200"
               >
-                <option value="">Assigned to: All</option>
+                <option value="">{t('pipelines.filterAssignedAll')}</option>
                 {assignedToOptions.map(([id, label]) => (
                   <option key={id} value={id}>
                     {label}
@@ -839,10 +858,10 @@ export default function PipelinesPage() {
             <select
               value={filterSource}
               onChange={(e) => setFilterSource(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200"
+              className="max-w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200"
             >
-              <option value="">Source: All</option>
-              {Object.entries(SOURCE_LABELS).map(([value, label]) => (
+              <option value="">{t('pipelines.filterSourceAll')}</option>
+              {Object.entries(sourceLabels(t)).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -854,12 +873,12 @@ export default function PipelinesPage() {
               onChange={(e) =>
                 setFilterTask(e.target.value as '' | 'overdue' | 'today' | 'none')
               }
-              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200"
+              className="max-w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200"
             >
-              <option value="">Tarefas: todas</option>
-              <option value="overdue">Tarefa atrasada</option>
-              <option value="today">Tarefa pra hoje</option>
-              <option value="none">Sem tarefa</option>
+              <option value="">{t('pipelines.filterTasksAll')}</option>
+              <option value="overdue">{t('pipelines.filterTaskOverdue')}</option>
+              <option value="today">{t('pipelines.filterTaskToday')}</option>
+              <option value="none">{t('pipelines.filterTaskNone')}</option>
             </select>
 
             {activeFilterCount > 0 && (
@@ -870,7 +889,7 @@ export default function PipelinesPage() {
                 className="text-slate-400 hover:text-white"
               >
                 <X className="h-3.5 w-3.5" />
-                Clear filters ({activeFilterCount})
+                {t('pipelines.clearFilters', { n: activeFilterCount })}
               </Button>
             )}
           </div>
@@ -890,24 +909,25 @@ export default function PipelinesPage() {
 
       {/* New Pipeline Dialog */}
       <Dialog open={newPipelineOpen} onOpenChange={setNewPipelineOpen}>
-        <DialogContent className="border-slate-700 bg-slate-900 sm:max-w-sm">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto border-slate-700 bg-slate-900 sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-white">New Pipeline</DialogTitle>
+            <DialogTitle className="text-white">
+              {t('pipelines.newPipeline')}
+            </DialogTitle>
           </DialogHeader>
           <div className="py-2">
-            <Label className="text-slate-300">Pipeline Name</Label>
+            <Label className="text-slate-300">{t('pipelines.pipelineName')}</Label>
             <Input
               value={newPipelineName}
               onChange={(e) => setNewPipelineName(e.target.value)}
-              placeholder="e.g., Enterprise Sales"
+              placeholder={t('pipelines.pipelineNamePlaceholder')}
               className="mt-2 border-slate-700 bg-slate-800 text-white"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleCreatePipeline();
               }}
             />
             <p className="mt-2 text-xs text-slate-400">
-              As etapas padrão (Novo Lead → Fechado Ganho/Perdido) serão criadas
-              automaticamente.
+              {t('pipelines.defaultStagesHint')}
             </p>
             <div className="mt-4">
               <PipelineMembersPicker
@@ -923,14 +943,16 @@ export default function PipelinesPage() {
               onClick={() => setNewPipelineOpen(false)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancel
+              {t('pipelines.cancel')}
             </Button>
             <Button
               onClick={handleCreatePipeline}
               disabled={creating || !newPipelineName.trim()}
               className="bg-primary text-primary-foreground hover:bg-primary/90"
             >
-              {creating ? 'Creating...' : 'Create Pipeline'}
+              {creating
+                ? t('pipelines.creating')
+                : t('pipelines.createPipeline')}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,7 +1,8 @@
 "use client"
 
 import { Clock } from 'lucide-react'
-import { DOW_SHORT_MON_FIRST } from '@/lib/dashboard/date-utils'
+import { formatNumber, formatWeekdayShort } from '@/lib/format'
+import { tStatic } from '@/lib/i18n/t'
 import type { ResponseTimeSummary } from '@/lib/dashboard/types'
 import { BarChart } from '@/components/tremor/bar-chart'
 import { EmptyState } from './empty-state'
@@ -24,7 +25,11 @@ interface ResponseTimeChartProps {
 // per weekday". Tremor expects categories as the second tuple in
 // the row object, so we shape the buckets into
 // `{ day: 'Mon', 'Avg minutes': 4.2 }` rows below.
-const CATEGORY = 'Avg minutes'
+// Rótulos de segunda a domingo no idioma da instalação. 01/01/2024 foi
+// uma segunda; meio-dia UTC evita que o fuso troque o dia.
+const DOW_LABELS = Array.from({ length: 7 }, (_, i) =>
+  formatWeekdayShort(new Date(Date.UTC(2024, 0, 1 + i, 12))),
+)
 
 export function ResponseTimeChart({
   data,
@@ -32,6 +37,7 @@ export function ResponseTimeChart({
   thresholdMinutes = 5,
 }: ResponseTimeChartProps) {
   const { t } = useTranslations()
+  const category = t('common.chart.avgMinutes')
   const hasData = data?.buckets.some((b) => b.avgMinutes != null) ?? false
 
   // Map buckets → Tremor rows. Null `avgMinutes` (no samples)
@@ -40,14 +46,14 @@ export function ResponseTimeChart({
   // surface "no samples" copy without losing the data shape.
   const chartData =
     data?.buckets.map((b, i) => ({
-      day: DOW_SHORT_MON_FIRST[i],
-      [CATEGORY]: b.avgMinutes ?? 0,
+      day: DOW_LABELS[i],
+      [category]: b.avgMinutes ?? 0,
       samples: b.samples,
     })) ?? []
 
   return (
     <section className="rounded-xl border border-slate-800 bg-slate-900">
-      <header className="flex items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
         <div>
           <h2 className="text-sm font-semibold text-white">
             {t('responseTimeChart.title')}
@@ -92,11 +98,11 @@ export function ResponseTimeChart({
           <BarChart
             data={chartData}
             index="day"
-            categories={[CATEGORY]}
+            categories={[category]}
             // 'violet' maps to Tailwind's `fill-violet-500` — matches
             // the brand accent the hand-rolled bars used (#7c3aed).
             colors={['violet']}
-            valueFormatter={(value) => `${value.toFixed(1)}m`}
+            valueFormatter={(value) => tStatic('common.time.minutesShort', { n: formatNumber(value, 1) })}
             showLegend={false}
             yAxisWidth={48}
             // Compact height so the chart sits well inside the card
@@ -112,6 +118,6 @@ export function ResponseTimeChart({
 function fmt(mins: number | null): string {
   if (mins == null) return '—'
   if (mins < 1) return `${Math.max(1, Math.round(mins * 60))}s`
-  if (mins < 60) return `${mins.toFixed(1)}m`
-  return `${(mins / 60).toFixed(1)}h`
+  if (mins < 60) return tStatic('common.time.minutesShort', { n: formatNumber(mins, 1) })
+  return tStatic('common.time.hoursShort', { n: formatNumber(mins / 60, 1) })
 }

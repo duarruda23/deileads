@@ -14,6 +14,9 @@ import {
   ArrowLeft,
   X,
 } from 'lucide-react';
+import { useTranslations } from '@/hooks/use-translations';
+import { formatNumber } from '@/lib/format';
+import type { DictKey } from '@/lib/i18n/dictionaries';
 
 type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv';
 type CustomFieldOperator = 'is' | 'is_not' | 'contains';
@@ -41,40 +44,40 @@ interface Step2Props {
 
 const audienceOptions: {
   type: AudienceType;
-  label: string;
-  description: string;
+  labelKey: DictKey;
+  descriptionKey: DictKey;
   icon: typeof Users;
 }[] = [
   {
     type: 'all',
-    label: 'All Contacts',
-    description: 'Send to every contact in your database',
+    labelKey: 'broadcasts.step2.all',
+    descriptionKey: 'broadcasts.step2.allDesc',
     icon: Users,
   },
   {
     type: 'tags',
-    label: 'Filter by Tags',
-    description: 'Target contacts with specific tags',
+    labelKey: 'broadcasts.step2.tags',
+    descriptionKey: 'broadcasts.step2.tagsDesc',
     icon: Tags,
   },
   {
     type: 'custom_field',
-    label: 'Custom Field',
-    description: 'Filter by a custom field value',
+    labelKey: 'broadcasts.step2.customField',
+    descriptionKey: 'broadcasts.step2.customFieldDesc',
     icon: Filter,
   },
   {
     type: 'csv',
-    label: 'Upload CSV',
-    description: 'Upload a list of phone numbers',
+    labelKey: 'broadcasts.step2.csv',
+    descriptionKey: 'broadcasts.step2.csvDesc',
     icon: Upload,
   },
 ];
 
-const OPERATOR_OPTIONS: { value: CustomFieldOperator; label: string }[] = [
-  { value: 'is', label: 'is' },
-  { value: 'is_not', label: 'is not' },
-  { value: 'contains', label: 'contains' },
+const OPERATOR_OPTIONS: { value: CustomFieldOperator; labelKey: DictKey }[] = [
+  { value: 'is', labelKey: 'broadcasts.step2.op.is' },
+  { value: 'is_not', labelKey: 'broadcasts.step2.op.is_not' },
+  { value: 'contains', labelKey: 'broadcasts.step2.op.contains' },
 ];
 
 export function Step2SelectAudience({
@@ -83,6 +86,7 @@ export function Step2SelectAudience({
   onNext,
   onBack,
 }: Step2Props) {
+  const { t } = useTranslations();
   const [tags, setTags] = useState<Tag[]>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
@@ -249,9 +253,9 @@ export function Step2SelectAudience({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold text-white">Select Audience</h2>
+        <h2 className="text-lg font-semibold text-white">{t('broadcasts.step2.title')}</h2>
         <p className="mt-1 text-sm text-slate-400">
-          Choose who will receive this broadcast.
+          {t('broadcasts.step2.subtitle')}
         </p>
       </div>
 
@@ -293,9 +297,9 @@ export function Step2SelectAudience({
                 <Icon className="h-4 w-4" />
               </div>
               <div>
-                <p className="text-sm font-medium text-white">{option.label}</p>
+                <p className="text-sm font-medium text-white">{t(option.labelKey)}</p>
                 <p className="mt-0.5 text-xs text-slate-400">
-                  {option.description}
+                  {t(option.descriptionKey)}
                 </p>
               </div>
             </button>
@@ -305,12 +309,12 @@ export function Step2SelectAudience({
 
       {audience.type === 'tags' && (
         <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-          <p className="mb-3 text-sm font-medium text-white">Select Tags</p>
+          <p className="mb-3 text-sm font-medium text-white">{t('broadcasts.step2.selectTags')}</p>
           {loadingTags ? (
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
           ) : tags.length === 0 ? (
             <p className="text-xs text-slate-400">
-              No tags found. Create tags in Settings.
+              {t('broadcasts.step2.noTags')}
             </p>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -341,12 +345,12 @@ export function Step2SelectAudience({
 
       {audience.type === 'custom_field' && (
         <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-          <p className="text-sm font-medium text-white">Custom Field Filter</p>
+          <p className="text-sm font-medium text-white">{t('broadcasts.step2.cfFilter')}</p>
           {loadingFields ? (
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
           ) : customFields.length === 0 ? (
             <p className="text-xs text-slate-400">
-              No custom fields defined. Create one in Settings → Custom Fields.
+              {t('broadcasts.step2.noCustomFields')}
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_140px_minmax(0,1fr)]">
@@ -355,7 +359,7 @@ export function Step2SelectAudience({
                 onChange={(e) => updateCustomField({ fieldId: e.target.value })}
                 className="h-9 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-sm text-white outline-none focus:border-primary focus:ring-1 focus:ring-primary"
               >
-                <option value="">Select field…</option>
+                <option value="">{t('broadcasts.step2.selectField')}</option>
                 {customFields.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.field_name}
@@ -373,7 +377,7 @@ export function Step2SelectAudience({
               >
                 {OPERATOR_OPTIONS.map((op) => (
                   <option key={op.value} value={op.value}>
-                    {op.label}
+                    {t(op.labelKey)}
                   </option>
                 ))}
               </select>
@@ -381,7 +385,7 @@ export function Step2SelectAudience({
                 type="text"
                 value={audience.customField?.value ?? ''}
                 onChange={(e) => updateCustomField({ value: e.target.value })}
-                placeholder="Value"
+                placeholder={t('broadcasts.step2.value')}
                 className="h-9 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-sm text-white outline-none placeholder:text-slate-500 focus:border-primary focus:ring-1 focus:ring-primary"
               />
             </div>
@@ -391,15 +395,15 @@ export function Step2SelectAudience({
 
       {/* Exclude list — applies regardless of audience type */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-        <div className="mb-3 flex items-center gap-2">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <X className="h-4 w-4 text-red-400" />
           <p className="text-sm font-medium text-white">
-            Exclude contacts with these tags
+            {t('broadcasts.step2.exclude')}
           </p>
-          <span className="text-xs text-slate-500">(optional)</span>
+          <span className="text-xs text-slate-500">{t('broadcasts.step2.optional')}</span>
         </div>
         {tags.length === 0 ? (
-          <p className="text-xs text-slate-500">No tags available.</p>
+          <p className="text-xs text-slate-500">{t('broadcasts.step2.noTagsAvailable')}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {tags.map((tag) => {
@@ -428,23 +432,23 @@ export function Step2SelectAudience({
 
       {/* Audience Summary */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-        <p className="mb-2 text-sm font-medium text-white">Audience Summary</p>
+        <p className="mb-2 text-sm font-medium text-white">{t('broadcasts.step2.summary')}</p>
         {loadingCount ? (
           <div className="flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
-            <span className="text-xs text-slate-400">Calculating…</span>
+            <span className="text-xs text-slate-400">{t('broadcasts.step2.calculating')}</span>
           </div>
         ) : estimatedCount !== null ? (
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-primary" />
             <span className="text-sm text-white">
-              {estimatedCount.toLocaleString()}
+              {formatNumber(estimatedCount)}
             </span>
-            <span className="text-xs text-slate-400">estimated recipients</span>
+            <span className="text-xs text-slate-400">{t('broadcasts.step2.estimated')}</span>
           </div>
         ) : (
           <p className="text-xs text-slate-500">
-            Select an audience type to see the estimate.
+            {t('broadcasts.step2.selectHint')}
           </p>
         )}
       </div>
@@ -456,14 +460,14 @@ export function Step2SelectAudience({
           className="border-slate-700 text-slate-300"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back
+          {t('broadcasts.wizard.back')}
         </Button>
         <Button
           onClick={onNext}
           disabled={!isValid}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
-          Next
+          {t('broadcasts.wizard.next')}
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>

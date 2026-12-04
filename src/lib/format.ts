@@ -32,6 +32,9 @@ type DateInput = Date | string | number | null | undefined
 
 function toDate(value: DateInput): Date | null {
   if (value === null || value === undefined || value === '') return null
+  // Data sem hora ("2026-12-04"): o JS lê como meia-noite UTC, que em Recife ainda é o dia anterior.
+  // Lê ao meio-dia UTC para cair no mesmo dia em qualquer fuso das Américas e da Europa.
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return new Date(`${value}T12:00:00Z`)
   const d = value instanceof Date ? value : new Date(value)
   return Number.isNaN(d.getTime()) ? null : d
 }

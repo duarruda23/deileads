@@ -18,6 +18,9 @@ import { Radio, Plus, Loader2 } from 'lucide-react';
 import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { getBroadcastStatus } from '@/lib/broadcast-status';
+import { useTranslations } from '@/hooks/use-translations';
+import { formatDate, formatNumber, formatPercent } from '@/lib/format';
+import { broadcastStatusKey } from '@/components/broadcasts/status-labels';
 
 /**
  * Poll cadence while any broadcast is sending. Kept modest so we don't
@@ -44,8 +47,8 @@ function RateCell({
   const pct = percent(value, total);
   return (
     <div className="flex items-center gap-2">
-      <span className="w-10 text-right text-xs tabular-nums text-slate-300">
-        {pct}%
+      <span className="w-12 text-right text-xs tabular-nums text-slate-300">
+        {formatPercent(pct)}
       </span>
       <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-800">
         <div
@@ -58,7 +61,8 @@ function RateCell({
 }
 
 export default function BroadcastsPage() {
-  useDocumentTitle('Broadcasts');
+  const { t } = useTranslations();
+  useDocumentTitle(t('broadcasts.title'));
   const router = useRouter();
   const canCreate = useCan('send-messages');
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
@@ -79,7 +83,7 @@ export default function BroadcastsPage() {
       if (fetchError) throw fetchError;
       setBroadcasts(data ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load broadcasts');
+      setError(err instanceof Error ? err.message : t('broadcasts.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -143,7 +147,7 @@ export default function BroadcastsPage() {
       <div className="flex h-64 flex-col items-center justify-center gap-2">
         <p className="text-sm text-red-400">{error}</p>
         <Button variant="outline" onClick={() => window.location.reload()}>
-          Retry
+          {t('broadcasts.retry')}
         </Button>
       </div>
     );
@@ -156,7 +160,7 @@ export default function BroadcastsPage() {
       {anySending && (
         <div
           role="progressbar"
-          aria-label="Broadcast in progress"
+          aria-label={t('broadcasts.inProgress')}
           className="broadcast-indeterminate fixed inset-x-0 top-0 z-40 h-0.5 overflow-hidden bg-slate-800"
         >
           <div className="broadcast-indeterminate-bar h-0.5 bg-primary" />
@@ -179,39 +183,39 @@ export default function BroadcastsPage() {
         </div>
       )}
 
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Broadcasts</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-white">{t('broadcasts.title')}</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Send bulk messages to your contacts using approved templates.
+            {t('broadcasts.subtitle')}
           </p>
         </div>
         <GatedButton
           canAct={canCreate}
-          gateReason="create broadcasts"
+          gateReason={t('broadcasts.gateReason')}
           onClick={() => router.push('/broadcasts/new')}
           className="bg-primary text-primary-foreground hover:bg-primary/90"
         >
           <Plus className="h-4 w-4" />
-          New Broadcast
+          {t('broadcasts.new')}
         </GatedButton>
       </div>
 
       {broadcasts.length === 0 ? (
         <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-slate-800 bg-slate-900">
           <Radio className="mb-3 h-10 w-10 text-slate-600" />
-          <p className="text-sm font-medium text-white">No broadcasts yet</p>
+          <p className="text-sm font-medium text-white">{t('broadcasts.emptyTitle')}</p>
           <p className="mt-1 text-xs text-slate-400">
-            Create your first broadcast to reach your contacts at scale.
+            {t('broadcasts.emptyHint')}
           </p>
           <GatedButton
             canAct={canCreate}
-            gateReason="create broadcasts"
+            gateReason={t('broadcasts.gateReason')}
             onClick={() => router.push('/broadcasts/new')}
             className="mt-4 bg-primary text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="h-4 w-4" />
-            New Broadcast
+            {t('broadcasts.new')}
           </GatedButton>
         </div>
       ) : (
@@ -219,15 +223,15 @@ export default function BroadcastsPage() {
           <Table>
             <TableHeader>
               <TableRow className="border-slate-800 hover:bg-transparent">
-                <TableHead className="text-slate-400">Name</TableHead>
-                <TableHead className="hidden text-slate-400 md:table-cell">Template</TableHead>
+                <TableHead className="text-slate-400">{t('broadcasts.col.name')}</TableHead>
+                <TableHead className="hidden text-slate-400 md:table-cell">{t('broadcasts.col.template')}</TableHead>
                 <TableHead className="hidden text-right text-slate-400 sm:table-cell">
-                  Recipients
+                  {t('broadcasts.col.recipients')}
                 </TableHead>
-                <TableHead className="hidden text-slate-400 lg:table-cell">Delivery</TableHead>
-                <TableHead className="hidden text-slate-400 lg:table-cell">Read</TableHead>
-                <TableHead className="text-slate-400">Status</TableHead>
-                <TableHead className="hidden text-slate-400 sm:table-cell">Date</TableHead>
+                <TableHead className="hidden text-slate-400 lg:table-cell">{t('broadcasts.col.delivery')}</TableHead>
+                <TableHead className="hidden text-slate-400 lg:table-cell">{t('broadcasts.col.read')}</TableHead>
+                <TableHead className="text-slate-400">{t('broadcasts.col.status')}</TableHead>
+                <TableHead className="hidden text-slate-400 sm:table-cell">{t('broadcasts.col.date')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -239,14 +243,14 @@ export default function BroadcastsPage() {
                     className="cursor-pointer border-slate-800 hover:bg-slate-800/50"
                     onClick={() => router.push(`/broadcasts/${broadcast.id}`)}
                   >
-                    <TableCell className="font-medium text-white">
+                    <TableCell className="max-w-[12rem] truncate font-medium text-white sm:max-w-xs">
                       {broadcast.name}
                     </TableCell>
                     <TableCell className="hidden text-slate-300 md:table-cell">
                       {broadcast.template_name}
                     </TableCell>
                     <TableCell className="hidden text-right text-slate-300 tabular-nums sm:table-cell">
-                      {broadcast.total_recipients}
+                      {formatNumber(broadcast.total_recipients)}
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       <RateCell
@@ -272,11 +276,11 @@ export default function BroadcastsPage() {
                             <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-yellow-400" />
                           </span>
                         )}
-                        {status.label}
+                        {t(broadcastStatusKey(broadcast.status))}
                       </span>
                     </TableCell>
                     <TableCell className="hidden text-slate-400 sm:table-cell">
-                      {new Date(broadcast.created_at).toLocaleDateString()}
+                      {formatDate(broadcast.created_at)}
                     </TableCell>
                   </TableRow>
                 );

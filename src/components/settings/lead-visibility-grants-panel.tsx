@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useTranslations } from '@/hooks/use-translations';
 
 interface Member {
   user_id: string;
@@ -47,7 +48,10 @@ interface Grant {
 }
 
 export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
+  const { t } = useTranslations();
   const [grants, setGrants] = useState<Grant[]>([]);
+  const memberName = (id: string) =>
+    members.find((m) => m.user_id === id)?.full_name || t('settings.members.unnamed');
   const [loading, setLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [viewerId, setViewerId] = useState('');
@@ -61,18 +65,18 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
       const res = await fetch('/api/account/lead-visibility-grants', { cache: 'no-store' });
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to load grants');
+        toast.error(payload.error || t('settings.grants.loadError'));
         return;
       }
       const data = (await res.json()) as { grants: Grant[] };
       setGrants(data.grants);
     } catch (err) {
       console.error('[LeadVisibilityGrantsPanel] load error:', err);
-      toast.error('Could not reach the server');
+      toast.error(t('settings.serverUnreachable'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void load();
@@ -94,16 +98,16 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
       });
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to create grant');
+        toast.error(payload.error || t('settings.grants.createError'));
         return;
       }
-      toast.success('Access granted');
+      toast.success(t('settings.grants.granted'));
       setAddOpen(false);
       resetForm();
       await load();
     } catch (err) {
       console.error('[LeadVisibilityGrantsPanel] create error:', err);
-      toast.error('Could not reach the server');
+      toast.error(t('settings.serverUnreachable'));
     } finally {
       setSaving(false);
     }
@@ -118,15 +122,15 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
       });
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to revoke access');
+        toast.error(payload.error || t('settings.grants.revokeError'));
         return;
       }
-      toast.success('Access revoked');
+      toast.success(t('settings.grants.revoked'));
       setGrants((prev) => prev.filter((g) => g.id !== revoking.id));
       setRevoking(null);
     } catch (err) {
       console.error('[LeadVisibilityGrantsPanel] revoke error:', err);
-      toast.error('Could not reach the server');
+      toast.error(t('settings.serverUnreachable'));
     } finally {
       setRevokePending(false);
     }
@@ -142,12 +146,11 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
 
   return (
     <div className="space-y-3 mt-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-white">Share leads between vendors</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-white">{t('settings.grants.title')}</h2>
           <p className="text-sm text-slate-400 mt-0.5">
-            By default each vendor only sees their own leads. Grant a teammate read-only
-            access to another vendor&apos;s leads, deals, and conversations.
+            {t('settings.grants.subtitle')}
           </p>
         </div>
         <Button
@@ -156,7 +159,7 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
           className="bg-primary hover:bg-primary/90 text-primary-foreground shrink-0"
         >
           <Plus className="size-4" />
-          Add
+          {t('settings.grants.add')}
         </Button>
       </div>
 
@@ -164,9 +167,9 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
         <Card className="bg-slate-900 border-slate-700 ring-0 ring-transparent">
           <CardContent className="flex flex-col items-center justify-center py-8 text-center">
             <UsersRound className="size-6 text-slate-600" />
-            <p className="mt-2 text-sm text-slate-400">No shared access yet.</p>
+            <p className="mt-2 text-sm text-slate-400">{t('settings.grants.empty')}</p>
             <p className="mt-1 text-xs text-slate-500">
-              Every vendor sees only their own leads until you add one here.
+              {t('settings.grants.emptyHint')}
             </p>
           </CardContent>
         </Card>
@@ -175,17 +178,17 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
           <CardContent className="p-0">
             <ul className="divide-y divide-slate-800">
               {grants.map((g) => (
-                <li key={g.id} className="flex items-center gap-3 px-4 py-3">
+                <li key={g.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap">
                   <Eye className="size-4 text-slate-500 shrink-0" />
                   <p className="min-w-0 flex-1 text-sm text-slate-300">
                     <span className="font-medium text-white">
-                      {g.viewer_name || 'Unknown'}
+                      {g.viewer_name || t('settings.grants.unknown')}
                     </span>{' '}
-                    can view{' '}
+                    {t('settings.grants.canView')}{' '}
                     <span className="font-medium text-white">
-                      {g.owner_name || 'Unknown'}
+                      {g.owner_name || t('settings.grants.unknown')}
                     </span>
-                    &apos;s leads
+                    {t('settings.grants.canViewAfter')}
                   </p>
                   <Button
                     variant="outline"
@@ -194,7 +197,7 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
                     className="border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:border-red-500/60 hover:text-red-200 shrink-0"
                   >
                     <Trash2 className="size-3.5" />
-                    Revoke
+                    {t('settings.members.revoke')}
                   </Button>
                 </li>
               ))}
@@ -210,26 +213,27 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
           if (!open) resetForm();
         }}
       >
-        <DialogContent className="bg-slate-900 border-slate-700 sm:max-w-md">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto bg-slate-900 border-slate-700 sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-white">Grant lead access</DialogTitle>
+            <DialogTitle className="text-white">{t('settings.grants.dialogTitle')}</DialogTitle>
             <DialogDescription className="text-slate-400">
-              The teammate you pick first will be able to view (not edit) the second
-              teammate&apos;s leads.
+              {t('settings.grants.dialogBody')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <label className="text-sm text-slate-300">Give access to</label>
+              <label className="text-sm text-slate-300">{t('settings.grants.giveAccessTo')}</label>
               <Select value={viewerId} onValueChange={(v) => v && setViewerId(v)}>
                 <SelectTrigger className="border-slate-700 bg-slate-800 text-white">
-                  <SelectValue placeholder="Select a teammate" />
+                  <SelectValue placeholder={t('settings.grants.selectTeammate')}>
+                    {(v: string) => (v ? memberName(v) : t('settings.grants.selectTeammate'))}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent className="border-slate-700 bg-slate-900 text-slate-200">
                   {members.map((m) => (
                     <SelectItem key={m.user_id} value={m.user_id} disabled={m.user_id === ownerId}>
-                      {m.full_name || 'Unnamed'}
+                      {m.full_name || t('settings.members.unnamed')}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -237,15 +241,17 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm text-slate-300">Leads belonging to</label>
+              <label className="text-sm text-slate-300">{t('settings.grants.leadsOf')}</label>
               <Select value={ownerId} onValueChange={(v) => v && setOwnerId(v)}>
                 <SelectTrigger className="border-slate-700 bg-slate-800 text-white">
-                  <SelectValue placeholder="Select a teammate" />
+                  <SelectValue placeholder={t('settings.grants.selectTeammate')}>
+                    {(v: string) => (v ? memberName(v) : t('settings.grants.selectTeammate'))}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent className="border-slate-700 bg-slate-900 text-slate-200">
                   {members.map((m) => (
                     <SelectItem key={m.user_id} value={m.user_id} disabled={m.user_id === viewerId}>
-                      {m.full_name || 'Unnamed'}
+                      {m.full_name || t('settings.members.unnamed')}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -259,14 +265,14 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
               onClick={() => setAddOpen(false)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancel
+              {t('settings.cancel')}
             </Button>
             <Button
               onClick={handleCreate}
               disabled={!viewerId || !ownerId || saving}
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
-              {saving ? <Loader2 className="size-4 animate-spin" /> : 'Grant access'}
+              {saving ? <Loader2 className="size-4 animate-spin" /> : t('settings.grants.grant')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -278,14 +284,14 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
           if (!open) setRevoking(null);
         }}
       >
-        <DialogContent className="bg-slate-900 border-slate-700 sm:max-w-sm">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto bg-slate-900 border-slate-700 sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-white">Revoke access</DialogTitle>
+            <DialogTitle className="text-white">{t('settings.grants.revokeTitle')}</DialogTitle>
             <DialogDescription className="text-slate-400">
               <span className="font-medium text-slate-300">{revoking?.viewer_name}</span>{' '}
-              will no longer be able to see{' '}
+              {t('settings.grants.revokeBody')}{' '}
               <span className="font-medium text-slate-300">{revoking?.owner_name}</span>
-              &apos;s leads.
+              {t('settings.grants.revokeBodyAfter')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="bg-slate-900 border-slate-700">
@@ -294,14 +300,14 @@ export function LeadVisibilityGrantsPanel({ members }: { members: Member[] }) {
               onClick={() => setRevoking(null)}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
-              Cancel
+              {t('settings.cancel')}
             </Button>
             <Button
               onClick={handleRevoke}
               disabled={revokePending}
               className="bg-red-600 hover:bg-red-700 text-white"
             >
-              {revokePending ? <Loader2 className="size-4 animate-spin" /> : 'Revoke access'}
+              {revokePending ? <Loader2 className="size-4 animate-spin" /> : t('settings.grants.revokeTitle')}
             </Button>
           </DialogFooter>
         </DialogContent>
