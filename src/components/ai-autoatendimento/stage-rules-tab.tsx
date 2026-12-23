@@ -35,7 +35,9 @@ const EVENT_HELP: Record<StageEvent, string> = {
   qualificado: "Quando a IA tem todas as respostas obrigatórias da aba Qualificação.",
   preferencia_agenda: "Quando a paciente diz o melhor dia e turno para a avaliação.",
   desqualificado: "Quando a IA marca um motivo de desqualificação (fora da área, menor de idade...).",
+  parou_de_responder: "Quando sai a primeira mensagem da fase marcada na cadência de reengajamento (a fase mensal, depois de 30 dias sem resposta).",
   followup_encerrado: "Quando a última mensagem de follow-up vai e a paciente não responde.",
+  pediu_para_sair: "Quando a paciente pede para não receber mais mensagens (parar, sair...). Perdido é para quem bloqueou ou disse que não quer.",
 };
 
 /** Classificações que fazem sentido como condição (desqualificado tem regra própria). */
@@ -114,6 +116,71 @@ export function StageRulesTab({ config, onChange, canEdit, stages }: TabProps) {
         </p>
       </FieldSection>
 
+      <FieldSection
+        title="Onde a IA para de atender"
+        description="Nestas etapas a IA não responde e não manda follow-up: quem atende é a equipe. Combinado na reunião de 22/12: a IA atende até Compareceu."
+      >
+        <FieldRow label="Etapas da equipe">
+          <Tab5ToggleChips
+            options={[...stages, ...config.human_stages.filter((h) => !inFunnel(h))].map((s) => ({ value: s, label: inFunnel(s) ? s : `${s} (fora do funil)` }))}
+            value={config.human_stages}
+            disabled={disabled}
+            onChange={(v) => onChange({ ...config, human_stages: v })}
+            emptyHint="Nenhuma marcada: a IA atende em qualquer etapa."
+          />
+        </FieldRow>
+        <FieldRow label="Funis inteiros da equipe" help="Nomes separados por vírgula. Lead num destes funis nunca é atendido pela IA.">
+          <Input
+            value={config.human_pipelines.join(", ")}
+            disabled={disabled}
+            onChange={(e) =>
+              onChange({
+                ...config,
+                human_pipelines: e.target.value
+                  .split(",")
+                  .map((x) => x.trim())
+                  .filter(Boolean),
+              })
+            }
+          />
+        </FieldRow>
+      </FieldSection>
+
+      <FieldSection
+        title="Base de recorrência"
+        description="Quando alguém da equipe move um lead para a etapa abaixo, o paciente ganha um card no funil de recorrência. O card original continua na etapa, para o resultado de vendas não mudar."
+      >
+        <label className="inline-flex items-center gap-2 text-sm">
+          <Switch checked={config.recurrence.enabled} disabled={disabled} onCheckedChange={(v) => onChange({ ...config, recurrence: { ...config.recurrence, enabled: v } })} />
+          {config.recurrence.enabled ? "Ligada" : "Desligada"}
+        </label>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <FieldRow label="Quando o lead for para">
+            <FieldSelect
+              aria-label="Etapa que leva para a recorrência"
+              value={config.recurrence.trigger_stage}
+              disabled={disabled}
+              onChange={(v) => onChange({ ...config, recurrence: { ...config.recurrence, trigger_stage: v } })}
+              options={[
+                ...stages.map((s) => ({ value: s, label: s })),
+                ...(inFunnel(config.recurrence.trigger_stage) ? [] : [{ value: config.recurrence.trigger_stage, label: `${config.recurrence.trigger_stage} (fora do funil)` }]),
+              ]}
+            />
+          </FieldRow>
+          <FieldRow label="Funil de destino">
+            <Input value={config.recurrence.pipeline} disabled={disabled} onChange={(e) => onChange({ ...config, recurrence: { ...config.recurrence, pipeline: e.target.value } })} />
+          </FieldRow>
+          <FieldRow label="Etapa de destino" help="Em branco: primeira etapa do funil.">
+            <Input
+              value={config.recurrence.stage}
+              disabled={disabled}
+              placeholder="Primeira etapa"
+              onChange={(e) => onChange({ ...config, recurrence: { ...config.recurrence, stage: e.target.value } })}
+            />
+          </FieldRow>
+        </div>
+      </FieldSection>
+
       <Tab5RulesBox
         title="Cuidados que valem sempre"
         items={[
@@ -152,7 +219,7 @@ export function StageRulesTab({ config, onChange, canEdit, stages }: TabProps) {
               else if (isProtected(rule.to_stage)) warnings.push(`"${rule.to_stage}" é etapa da recepção: esta regra nunca vai mover ninguém.`);
               else if (stages.length && !inFunnel(rule.to_stage)) warnings.push(`A etapa "${rule.to_stage}" não existe no funil.`);
             }
-            const isLoss = /perd/.test(fold(rule.to_stage)) || rule.event === "desqualificado" || rule.event === "followup_encerrado";
+            const isLoss = /perd/.test(fold(rule.to_stage)) || rule.event === "desqualificado" || rule.event === "pediu_para_sair";
             const showClasses = rule.event !== "desqualificado";
             const sentence = [
               `Quando: ${describeEvent(rule.event)}`,

@@ -92,6 +92,20 @@ export function LimitsTab({ config, onChange, canEdit }: TabProps) {
       </FieldSection>
 
       <FieldSection
+        title="Palavras que a IA nunca escreve"
+        description="Valem para todas as linhas (cada linha tem as suas na aba Status). Se a IA escrever uma delas, a resposta não sai sozinha: fica como rascunho para a recepção revisar. Ex.: médica, porque a Dra. Laisy não é médica."
+      >
+        <FieldChips
+          value={limits.forbidden_terms}
+          disabled={disabled}
+          onChange={(v) => setLimits({ forbidden_terms: v })}
+          placeholder="Ex.: médica"
+          emptyText="Nenhuma palavra."
+          aria-label="Nova palavra que a IA nunca escreve"
+        />
+      </FieldSection>
+
+      <FieldSection
         title="Palavras que passam a conversa para uma pessoa"
         description="Se a paciente escrever uma destas palavras em qualquer parte da mensagem, a IA para de responder e avisa a equipe. Ex.: reclamação, alergia, falar com atendente."
       >

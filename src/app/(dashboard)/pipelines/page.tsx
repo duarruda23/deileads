@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { dispatchDealStageEvent } from '@/lib/automations/dispatch-client';
+import { applyRecurrenceAfterMove } from '@/lib/pipelines/recurrence-client';
 import type { Pipeline, PipelineStage, Deal, Tag as TagRecord } from '@/types';
 import { PipelineBoard } from '@/components/pipelines/pipeline-board';
 import { PipelineSettings } from '@/components/pipelines/pipeline-settings';
@@ -430,6 +431,7 @@ export default function PipelinesPage() {
           stageId: newStageId,
           event: 'moved',
         });
+        void applyRecurrenceAfterMove(dealId, moved.contact?.name || moved.title);
         // Moving a lead forward is when its next step gets decided —
         // offer to schedule it right there (not for won/lost stages).
         const stage = stagesRef.current.find((s) => s.id === newStageId);

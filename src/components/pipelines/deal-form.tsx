@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { CURRENCIES } from '@/lib/currency';
 import { dispatchDealStageEvent } from '@/lib/automations/dispatch-client';
+import { applyRecurrenceAfterMove } from '@/lib/pipelines/recurrence-client';
 import { entryStageId } from '@/lib/pipelines/members';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { useClaimPipelinePicker } from '@/components/pipelines/claim-pipeline-picker';
@@ -408,6 +409,7 @@ export function DealForm({
           stageId,
           event: 'moved',
         });
+        void applyRecurrenceAfterMove(deal.id, title.trim());
       }
     } else {
       const {

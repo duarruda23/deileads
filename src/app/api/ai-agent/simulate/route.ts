@@ -9,6 +9,7 @@ import { buildConfigPrompt } from '@/lib/ai-agent/prompt'
 import { generateReply } from '@/lib/ai-agent/model'
 import { HANDOFF_LABELS } from '@/lib/ai-agent/rules'
 import { gateInbound, planAfterReply, planNextFollowup } from '@/lib/ai-agent/turn'
+import { forbiddenInReply } from '@/lib/ai-agent/automation'
 import type { SimulateRequest, SimulateResponse } from '@/lib/ai-agent/api-types'
 import type { LeadAnswers } from '@/lib/ai-agent/automation'
 
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
   const stageBefore = body.stage ?? 'Lead novo'
   const now = new Date()
 
-  const { data: pipe } = await me.supabase.from('pipelines').select('id').eq('account_id', me.accountId).eq('is_default', true).maybeSingle()
+  const { data: pipe } = await me.supabase.from('pipelines').select('id, name').eq('account_id', me.accountId).eq('is_default', true).maybeSingle()
   const { data: st } = pipe ? await me.supabase.from('pipeline_stages').select('name, position').eq('pipeline_id', pipe.id).order('position') : { data: [] }
   const stages = (st ?? []).map((s) => s.name as string)
   const { data: tpl } = await me.supabase.from('message_templates').select('name, status').eq('account_id', me.accountId)
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
 
   const last = messages[messages.length - 1]
   const lastIsPatient = last?.role === 'paciente'
-  const gate = body.callModel && lastIsPatient ? gateInbound(cfg, body.line, last.text, now, { scale: 1 }) : null
+  const gate = body.callModel && lastIsPatient ? gateInbound(cfg, body.line, last.text, now, { scale: 1, stage: stageBefore, pipeline: (pipe?.name as string) ?? null }) : null
 
   let reply: SimulateResponse['reply'] = null
   let modelError: string | null = null
@@ -82,7 +83,7 @@ export async function POST(request: Request) {
     firstReply: aiAnswered && firstReply,
     handoff: !!reply?.handoff,
   })
-  const stopped = gate?.kind === 'opt_out' || gate?.kind === 'handoff_keyword' || !!reply?.handoff
+  const stopped = gate?.kind === 'opt_out' || gate?.kind === 'handoff_keyword' || gate?.kind === 'human_stage' || !!reply?.handoff
   const followup =
     stopped || !(aiAnswered || !body.callModel)
       ? null
@@ -102,11 +103,22 @@ export async function POST(request: Request) {
     reply,
     modelError,
     gate: gate ? { kind: gate.kind, message: gate.message } : null,
+    forbidden: reply?.text ? forbiddenInReply(reply.text, cfg, body.line) : [],
     answers: plan.answers,
     score: plan.score,
     stage: { from: stageBefore, to: plan.stage, steps: plan.steps.map((s) => ({ event: s.event, moved: s.moved, to: s.to, reason: s.reason, task: s.task })) },
     followup: followup
-      ? { cadence: followup.cadence, step: followup.step, dueAt: followup.dueAt.toISOString(), kind: followup.kind, text: followup.text, template: followup.template, note: followup.note }
+      ? {
+          cadence: followup.cadence,
+          step: followup.step,
+          dueAt: followup.dueAt.toISOString(),
+          kind: followup.kind,
+          text: followup.text,
+          template: followup.template,
+          note: followup.note,
+          day: followup.day,
+          marksStopped: followup.marksStopped,
+        }
       : null,
   }
   return NextResponse.json(res)

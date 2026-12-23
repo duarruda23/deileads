@@ -14,6 +14,11 @@ import {
 } from './automation'
 
 const cfg: AgentConfig = normalizeConfig(DEFAULT_CONFIG)
+/** Cadências por passos de antes de 22/12 (quente, padrão, frio) ligadas e sem o reengajamento. */
+const cfgSteps: AgentConfig = normalizeConfig({
+  ...cfg,
+  followup: { ...cfg.followup, cadences: cfg.followup.cadences.filter((c) => c.id !== 'c-reengajamento').map((c) => ({ ...c, enabled: true })) },
+})
 const STAGES = ['Lead novo', 'Em atendimento (IA)', 'Qualificado', 'Agendamento proposto', 'Agendado', 'Compareceu', 'Orçamento', 'Fechou', 'Perdido']
 
 describe('pontuação da qualificação', () => {
@@ -87,10 +92,21 @@ describe('mudança automática de etapa', () => {
     if (d.move) expect(d.rule.create_task).toContain('Clinicorp')
   })
 
-  it('desqualificado e follow-up encerrado levam a Perdido', () => {
+  it('desqualificado e pedido de saída levam a Perdido; sem resposta vai para "Teve interesse, mas não agora"', () => {
+    const stages = [...STAGES.slice(0, -1), 'Teve interesse, mas não agora', 'Perdido']
     expect(decideStageMove('desqualificado', { ...base, currentStage: 'Qualificado' }, cfg)).toMatchObject({ move: true, to: 'Perdido' })
-    const d = decideStageMove('followup_encerrado', { ...base, currentStage: 'Em atendimento (IA)' }, cfg)
-    expect(d.move && d.rule.loss_reason).toBe('Sem resposta')
+    const saiu = decideStageMove('pediu_para_sair', { ...base, stagesInPipeline: stages, currentStage: 'Qualificado' }, cfg)
+    expect(saiu).toMatchObject({ move: true, to: 'Perdido' })
+    expect(saiu.move && saiu.rule.loss_reason).toBe('Pediu para não receber mensagens')
+    const parou = decideStageMove('parou_de_responder', { ...base, stagesInPipeline: stages, currentStage: 'Em atendimento (IA)' }, cfg)
+    expect(parou).toMatchObject({ move: true, to: 'Teve interesse, mas não agora' })
+    const fim = decideStageMove('followup_encerrado', { ...base, stagesInPipeline: stages, currentStage: 'Em atendimento (IA)' }, cfg)
+    expect(fim).toMatchObject({ move: true, to: 'Teve interesse, mas não agora' })
+    expect(fim.move && fim.rule.loss_reason).toBeFalsy()
+  })
+
+  it('sem a etapa nova no funil, "parou de responder" não move ninguém', () => {
+    expect(decideStageMove('parou_de_responder', { ...base, currentStage: 'Em atendimento (IA)' }, cfg).move).toBe(false)
   })
 
   it('nunca move para etapa da recepção, mesmo configurada', () => {
@@ -141,13 +157,19 @@ describe('follow-up', () => {
   // Quinta 04/12/2026 10:00 em Recife = 13:00 UTC
   const now = new Date('2026-12-04T13:00:00Z')
 
+  it('padrão desde 22/12: reengajamento para todo mundo', () => {
+    for (const k of ['quente', 'morno', 'frio', null] as const) expect(pickCadence(cfg, 'Em atendimento (IA)', k)?.id).toBe('c-reengajamento')
+  })
+
   it('cadência por classificação: quente tem a sua, frio a sua, resto a padrão', () => {
+    const cfg = cfgSteps
     expect(pickCadence(cfg, 'Em atendimento (IA)', 'quente')?.id).toBe('c-quente')
     expect(pickCadence(cfg, 'Em atendimento (IA)', 'frio')?.id).toBe('c-padrao')
     expect(pickCadence(cfg, 'Em atendimento (IA)', null)?.id).toBe('c-padrao')
   })
 
   it('a primeira cadência que casa vence (ordem editável)', () => {
+    const cfg = cfgSteps
     const c = normalizeConfig({ ...cfg, followup: { ...cfg.followup, cadences: [cfg.followup.cadences[2], cfg.followup.cadences[1]] } })
     expect(pickCadence(c, null, 'frio')?.id).toBe('c-frio')
   })

@@ -3,6 +3,11 @@ import { DEFAULT_CONFIG, normalizeConfig } from './config'
 import { gateInbound, planAfterReply, planNextFollowup } from './turn'
 
 const cfg = normalizeConfig(DEFAULT_CONFIG)
+/** Cadências por passos de antes de 22/12 ligadas e sem o reengajamento. */
+const cfgSteps = normalizeConfig({
+  ...cfg,
+  followup: { ...cfg.followup, cadences: cfg.followup.cadences.filter((c) => c.id !== 'c-reengajamento').map((c) => ({ ...c, enabled: true })) },
+})
 const STAGES = ['Lead novo', 'Em atendimento (IA)', 'Qualificado', 'Agendamento proposto', 'Agendado', 'Compareceu', 'Orçamento', 'Fechou', 'Perdido']
 // Quinta 04/12/2026 10:00 em Recife
 const now = new Date('2026-12-04T13:00:00Z')
@@ -71,7 +76,8 @@ describe('depois da resposta: qualificação e etapa em sequência', () => {
   })
 })
 
-describe('próximo follow-up', () => {
+describe('próximo follow-up (cadências por passos)', () => {
+  const cfg = cfgSteps
   const base = { stage: 'Em atendimento (IA)', klass: null, lastCustomerAt: now, stepsSentToLead: 0, scale: 1, approvedTemplates: new Set<string>(), vars: { nome: 'Ana', procedimento: 'botox' } }
 
   it('passo 1 da cadência padrão: texto livre dentro da janela', () => {

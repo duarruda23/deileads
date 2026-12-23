@@ -66,7 +66,9 @@ export interface SimulateResponse {
   /** Motivo de não ter resposta (ex.: "ANTHROPIC_API_KEY não configurada"). */
   modelError: string | null
   /** Bloqueios aplicados antes da IA (fora do horário, palavra de passagem, parar/sair, linha desligada). */
-  gate: { kind: 'out_of_hours' | 'handoff_keyword' | 'opt_out' | 'line_off'; message: string } | null
+  gate: { kind: 'out_of_hours' | 'handoff_keyword' | 'opt_out' | 'line_off' | 'human_stage'; message: string } | null
+  /** Palavras proibidas que a IA escreveu: a resposta não sairia sozinha, ficaria para a recepção. */
+  forbidden: string[]
   answers: LeadAnswers
   score: ScoreResult
   /** O que aconteceria com a etapa (na ordem em que a IA aplicaria). */
@@ -80,6 +82,8 @@ export interface SimulateResponse {
     text: string | null
     template: string | null
     note: string
+    day: number
+    marksStopped: boolean
   } | null
 }
 

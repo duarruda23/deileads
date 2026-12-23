@@ -10,7 +10,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { LEAD_CLASSES, LEAD_CLASS_LABELS, type AgentConfig, type Cadence, type FollowupStep } from "@/lib/ai-agent/config";
+import {
+  DEFAULT_MAX_PHASE_MESSAGES,
+  LEAD_CLASSES,
+  LEAD_CLASS_LABELS,
+  MAX_PHASE_MESSAGES,
+  REENGAGE_CADENCE,
+  expandPhases,
+  type AgentConfig,
+  type Cadence,
+  type FollowupStep,
+  type ReengagePhase,
+} from "@/lib/ai-agent/config";
 import { renderFollowupText } from "@/lib/ai-agent/automation";
 import type { TabProps } from "./types";
 import { FieldConfirmButton, FieldMoveButtons, FieldReadOnlyNotice, FieldRow, FieldSection, FieldSelect, moveItem, newId } from "./field-ui";
@@ -65,6 +76,9 @@ export function FollowupTab({ config, onChange, canEdit, stages, templates }: Ta
     };
     setCadences([...cadences, c]);
   }
+  function addReengage() {
+    setCadences([{ ...structuredClone(REENGAGE_CADENCE), id: newId("c") }, ...cadences]);
+  }
   function addStep(ci: number) {
     const steps = cadences[ci].steps;
     setCadence(ci, { steps: [...steps, { after_hours: 24, text: "", template: "" }] });
@@ -85,12 +99,16 @@ export function FollowupTab({ config, onChange, canEdit, stages, templates }: Ta
         items={[
           <>Só envia em horário comercial ({hoursSummary(config.hours)}), o mesmo da aba Status.</>,
           "Para na hora quando a paciente responde, quando alguém da equipe assume a conversa, quando o lead muda de etapa ou quando a paciente pede para sair.",
+          "Não manda nada para lead em etapa da equipe (Orçamento, Fechou) nem no funil Base de recorrência. Isso fica na aba Mudança de etapa.",
           "Depois de 24 h sem mensagem da paciente, o WhatsApp só aceita modelo aprovado pela Meta. Por isso cada passo pode ter um texto (dentro das 24 h) e um modelo (fora delas).",
           <>Quando a cadência termina sem resposta, vale a regra &quot;follow-up encerrado&quot; da aba Mudança de etapa.</>,
         ]}
       />
 
-      <FieldSection title="Limite por lead" description="Número máximo de mensagens de follow-up que um lead recebe, somando todas as cadências.">
+      <FieldSection
+        title="Limite por lead"
+        description="Número máximo de mensagens de follow-up que um lead recebe, somando todas as cadências de passos. As cadências por fases têm limite próprio."
+      >
         <div className="flex items-center gap-2">
           <Input
             type="number"
@@ -113,9 +131,14 @@ export function FollowupTab({ config, onChange, canEdit, stages, templates }: Ta
         title="Cadências"
         description="A IA olha as cadências de cima para baixo e usa a primeira que serve para a etapa e a classificação do lead. Deixe as mais específicas em cima."
         actions={
-          <Button type="button" variant="outline" size="sm" disabled={disabled || cadences.length >= MAX_CADENCES} onClick={addCadence}>
-            <Plus className="h-4 w-4" /> Adicionar cadência
-          </Button>
+          <span className="inline-flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={disabled || cadences.length >= MAX_CADENCES} onClick={addReengage}>
+              <Plus className="h-4 w-4" /> Cadência por fases
+            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={disabled || cadences.length >= MAX_CADENCES} onClick={addCadence}>
+              <Plus className="h-4 w-4" /> Cadência por passos
+            </Button>
+          </span>
         }
       >
         {cadences.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma cadência: a IA não manda follow-up.</p>}
@@ -165,6 +188,15 @@ export function FollowupTab({ config, onChange, canEdit, stages, templates }: Ta
                   </FieldRow>
                 </div>
 
+                {cad.phases?.length ? (
+                  <PhasesEditor
+                    cadence={cad}
+                    disabled={disabled}
+                    templateOptions={templateOptions}
+                    statusOf={statusOf}
+                    onChange={(patch) => setCadence(ci, patch)}
+                  />
+                ) : (
                 <div className="space-y-2">
                   <div className="text-sm font-medium">Passos</div>
                   {cad.steps.length === 0 && <p className="text-sm text-muted-foreground">Sem passos: esta cadência não manda nada.</p>}
@@ -257,6 +289,7 @@ export function FollowupTab({ config, onChange, canEdit, stages, templates }: Ta
                     <Plus className="h-4 w-4" /> Adicionar passo
                   </Button>
                 </div>
+                )}
               </div>
             );
           })}
@@ -293,5 +326,179 @@ function StepText({ value, onChange, disabled }: { value: string; onChange: (v: 
         </Button>
       </div>
     </FieldRow>
+  );
+}
+
+const dayLabel = (d: number) => (Number.isInteger(d) ? String(d) : d.toFixed(1).replace(".", ","));
+
+/** Cadência por fases: "a cada X dias até o dia Y", com mensagens que se revezam e a prévia dos dias de envio. */
+function PhasesEditor({
+  cadence,
+  disabled,
+  onChange,
+  templateOptions,
+  statusOf,
+}: {
+  cadence: Cadence;
+  disabled: boolean;
+  onChange: (patch: Partial<Cadence>) => void;
+  templateOptions: (current: string) => { value: string; label: string }[];
+  statusOf: (name: string) => string | null;
+}) {
+  const phases = cadence.phases ?? [];
+  const max = cadence.max_messages ?? DEFAULT_MAX_PHASE_MESSAGES;
+  const plan = expandPhases(phases, max);
+
+  function setPhases(next: ReengagePhase[]) {
+    onChange({ phases: next });
+  }
+  function setPhase(i: number, patch: Partial<ReengagePhase>) {
+    setPhases(phases.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  }
+  function setMessage(i: number, mi: number, patch: Partial<ReengagePhase["messages"][number]>) {
+    setPhase(i, { messages: phases[i].messages.map((m, k) => (k === mi ? { ...m, ...patch } : m)) });
+  }
+
+  return (
+    <div className="space-y-3">
+      <FieldRow
+        label="Dias de envio (contados da última mensagem nossa sem resposta)"
+        help="Cada envio cai no próximo horário comercial. Se a paciente responder, a cadência para e recomeça do zero na próxima vez que ela parar de responder."
+      >
+        <p className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+          {plan.length ? plan.map((s) => dayLabel(s.day)).join(", ") : "Nenhum envio: confira as fases."}
+          {plan.length >= max ? ` (para no limite de ${max} mensagens)` : ""}
+        </p>
+      </FieldRow>
+
+      <FieldRow label="Limite de mensagens desta cadência">
+        <div className="flex items-center gap-2">
+          <Input
+            type="number"
+            min={1}
+            max={MAX_PHASE_MESSAGES}
+            className="w-24"
+            disabled={disabled}
+            value={max}
+            aria-label="Limite de mensagens desta cadência"
+            onChange={(e) => onChange({ max_messages: Math.min(MAX_PHASE_MESSAGES, Math.max(1, Math.round(Number(e.target.value) || 1))) })}
+          />
+          <span className="text-sm text-muted-foreground">mensagens</span>
+        </div>
+      </FieldRow>
+
+      {phases.map((ph, i) => {
+        const last = i === phases.length - 1;
+        return (
+          <div key={i} className="space-y-3 rounded-md border bg-background p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-medium">Fase {i + 1}</span>
+              <FieldConfirmButton
+                question="Remover esta fase?"
+                confirmLabel="Remover"
+                size="icon-sm"
+                disabled={disabled || phases.length <= 1}
+                onConfirm={() => setPhases(phases.filter((_, j) => j !== i))}
+              >
+                <Trash2 className="h-4 w-4" />
+                <span className="sr-only">Remover fase</span>
+              </FieldConfirmButton>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FieldRow label="Uma mensagem a cada">
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="number"
+                    min={0.25}
+                    max={120}
+                    step={0.25}
+                    className="w-24"
+                    disabled={disabled}
+                    value={ph.every_days}
+                    aria-label="Intervalo em dias"
+                    onChange={(e) => setPhase(i, { every_days: Math.min(120, Math.max(0.25, Number(e.target.value) || 1)) })}
+                  />
+                  <span className="text-sm text-muted-foreground">dia(s)</span>
+                </div>
+              </FieldRow>
+              <FieldRow label="Até o dia" help={last ? "Em branco: sem fim (para no limite de mensagens)." : undefined}>
+                <Input
+                  type="number"
+                  min={1}
+                  className="w-24"
+                  disabled={disabled}
+                  value={ph.until_day ?? ""}
+                  placeholder="sem fim"
+                  aria-label="Até o dia"
+                  onChange={(e) => setPhase(i, { until_day: e.target.value === "" ? null : Math.max(1, Math.round(Number(e.target.value) || 1)) })}
+                />
+              </FieldRow>
+            </div>
+            <label className="inline-flex items-center gap-2 text-sm">
+              <Switch checked={ph.marks_stopped} disabled={disabled} onCheckedChange={(v) => setPhase(i, { marks_stopped: v })} />
+              Ao começar esta fase, aplicar a regra &quot;parou de responder&quot; (aba Mudança de etapa)
+            </label>
+
+            <div className="space-y-2">
+              <div className="text-sm font-medium">Mensagens (se revezam a cada envio)</div>
+              {ph.messages.map((m, mi) => {
+                const tplOk = !!m.template && isApproved(statusOf(m.template));
+                return (
+                  <div key={mi} className="space-y-2 rounded-md border p-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-muted-foreground">Mensagem {mi + 1}</span>
+                      <FieldConfirmButton
+                        question="Remover esta mensagem?"
+                        confirmLabel="Remover"
+                        size="icon-sm"
+                        disabled={disabled || ph.messages.length <= 1}
+                        onConfirm={() => setPhase(i, { messages: ph.messages.filter((_, k) => k !== mi) })}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        <span className="sr-only">Remover mensagem</span>
+                      </FieldConfirmButton>
+                    </div>
+                    <StepText value={m.text} disabled={disabled} onChange={(v) => setMessage(i, mi, { text: v })} />
+                    <FieldRow label="Modelo aprovado pela Meta (para fora da janela de 24 h)">
+                      <FieldSelect
+                        aria-label="Modelo aprovado pela Meta"
+                        value={m.template}
+                        disabled={disabled}
+                        options={templateOptions(m.template)}
+                        onChange={(v) => setMessage(i, mi, { template: v })}
+                      />
+                    </FieldRow>
+                    {!tplOk && (
+                      <p className="flex items-start gap-1.5 text-xs text-amber-700">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        Depois de 24 h sem resposta o WhatsApp só aceita modelo aprovado. Sem modelo aprovado, esta mensagem fica parada.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={disabled || ph.messages.length >= 50}
+                onClick={() => setPhase(i, { messages: [...ph.messages, { text: "", template: "" }] })}
+              >
+                <Plus className="h-4 w-4" /> Adicionar mensagem
+              </Button>
+            </div>
+          </div>
+        );
+      })}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled || phases.length >= 6}
+        onClick={() => setPhases([...phases, { every_days: 30, until_day: null, marks_stopped: false, messages: [{ text: "", template: "" }] }])}
+      >
+        <Plus className="h-4 w-4" /> Adicionar fase
+      </Button>
+    </div>
   );
 }
