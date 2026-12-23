@@ -126,6 +126,8 @@ export function buildConfigPrompt(cfg: AgentConfig, line: string | null, opts: {
   )
 
   if (cfg.limits.never.length) parts.push(`<nunca_faca>\n${cfg.limits.never.map((n) => `- ${esc(n)}`).join('\n')}\n</nunca_faca>`)
+  const banned = Array.from(new Set([...(cfg.limits.forbidden_terms ?? []), ...(l?.forbidden_terms ?? [])]))
+  if (banned.length) parts.push(`<palavras_proibidas>\nNunca escreva estas palavras, nem no plural: ${banned.map((b) => esc(b)).join(', ')}.\n</palavras_proibidas>`)
   parts.push(FIXED_RULES)
   if (opts.firstReply) {
     parts.push(

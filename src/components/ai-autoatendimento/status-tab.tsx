@@ -12,6 +12,8 @@ import type { StatusTabProps } from "./types";
 import { FieldChips } from "./field-chips";
 import { FieldReadOnlyNotice, FieldRow, FieldSection, FieldSelect } from "./field-ui";
 import { cn } from "@/lib/utils";
+import { IS_VELAR } from "@/lib/brand";
+import { StructureCard } from "./structure-card";
 
 const MODES: { value: LineMode; label: string; help: string }[] = [
   { value: "off", label: "Desligada", help: "A IA não responde nesta linha. A recepção atende tudo." },
@@ -47,6 +49,7 @@ export function StatusTab({ config, onChange, canEdit, enabled, onEnabledChange 
   return (
     <div className="space-y-4">
       <FieldReadOnlyNotice canEdit={canEdit} />
+      {IS_VELAR && <StructureCard canEdit={canEdit} />}
 
       <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
         <Info className="mt-0.5 h-4 w-4 shrink-0" />
@@ -140,8 +143,19 @@ function LineCard({ line, isDefault, disabled, onPatch }: { line: LineSetting; i
         })}
       </div>
 
-      <FieldRow label="Palavras de entrada" help="Se a primeira mensagem da paciente tiver uma destas palavras ou frases, a conversa cai nesta linha.">
+      <FieldRow
+        label="Palavras da origem do lead"
+        help="Se o nome da campanha, do anúncio ou do formulário (ou o campo Linha do lead) tiver uma destas palavras, a conversa cai nesta linha. A origem vale antes da mensagem."
+      >
+        <FieldChips aria-label={`Palavras da origem da linha ${line.label}`} value={line.origin_keywords} disabled={disabled} onChange={(v) => onPatch({ origin_keywords: v })} />
+      </FieldRow>
+
+      <FieldRow label="Palavras de entrada" help="Sem origem conhecida: se a primeira mensagem da paciente tiver uma destas palavras ou frases, a conversa cai nesta linha.">
         <FieldChips aria-label={`Palavras de entrada da linha ${line.label}`} value={line.entry_keywords} disabled={disabled} onChange={(v) => onPatch({ entry_keywords: v })} />
+      </FieldRow>
+
+      <FieldRow label="Palavras que a IA nunca escreve nesta linha" help="Ex.: Laisy na linha da Clínica. Se a IA escrever, a resposta não sai sozinha: vira rascunho para a recepção.">
+        <FieldChips aria-label={`Palavras proibidas da linha ${line.label}`} value={line.forbidden_terms} disabled={disabled} onChange={(v) => onPatch({ forbidden_terms: v })} />
       </FieldRow>
 
       <FieldRow label="Regras da linha" help="Orientações que valem só para esta linha, em texto corrido.">

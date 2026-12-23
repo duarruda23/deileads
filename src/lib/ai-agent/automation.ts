@@ -4,6 +4,7 @@
 
 import {
   ALWAYS_PROTECTED_STAGES,
+  cadenceSteps,
   type AgentConfig,
   type Cadence,
   type FollowupStep,
@@ -150,9 +151,70 @@ export function describeEvent(e: StageEvent): string {
       return 'paciente informou dia e turno'
     case 'desqualificado':
       return 'lead desqualificado'
+    case 'parou_de_responder':
+      return 'parou de responder (início do contato mensal)'
     case 'followup_encerrado':
       return 'follow-up encerrado sem resposta'
+    case 'pediu_para_sair':
+      return 'paciente pediu para não receber mensagens'
   }
+}
+
+// ---------- Etapas da equipe (a IA não atende) ----------
+
+/**
+ * A IA não responde nem manda follow-up quando o lead está numa etapa da equipe (ex.: Orçamento, Fechou) ou num
+ * funil da equipe (ex.: Base de recorrência). Devolve o motivo, ou null se a IA pode atender.
+ */
+export function humanStageReason(cfg: Pick<AgentConfig, 'human_stages' | 'human_pipelines'>, p: { stage: string | null; pipeline: string | null }): string | null {
+  if (p.pipeline && cfg.human_pipelines.some((x) => fold(x) === fold(p.pipeline!))) return `o lead está no funil "${p.pipeline}", que é da equipe`
+  if (p.stage && cfg.human_stages.some((x) => fold(x) === fold(p.stage!))) return `o lead está em "${p.stage}": daqui em diante é a equipe`
+  return null
+}
+
+// ---------- Linha pela origem ----------
+
+/**
+ * Linha da conversa, nesta ordem: origem do lead (campanha, anúncio, formulário ou campo "Linha") → palavras da
+ * primeira mensagem → linha padrão. A origem vem antes porque é o que diz de qual perfil a pessoa veio.
+ */
+export function detectLineFromConfig(
+  cfg: Pick<AgentConfig, 'lines' | 'default_line'>,
+  p: { origins: (string | null | undefined)[]; text: string | null | undefined },
+): { line: string | null; by: 'origem' | 'mensagem' | 'padrao' } {
+  const origin = p.origins.filter((o): o is string => !!o && !!o.trim()).map(fold)
+  if (origin.length) {
+    // Campo "Linha" com o nome exato da linha vence qualquer palavra.
+    for (const l of cfg.lines) if (origin.some((o) => o === fold(l.label) || o === fold(l.key))) return { line: l.key, by: 'origem' }
+    for (const l of cfg.lines) {
+      if (l.origin_keywords.some((k) => fold(k) && origin.some((o) => o.includes(fold(k))))) return { line: l.key, by: 'origem' }
+    }
+  }
+  const t = fold(p.text ?? '')
+  if (t) for (const l of cfg.lines) if (l.entry_keywords.some((k) => fold(k) && t.includes(fold(k)))) return { line: l.key, by: 'mensagem' }
+  return { line: cfg.default_line || cfg.lines[0]?.key || null, by: 'padrao' }
+}
+
+// ---------- Palavras proibidas na resposta ----------
+
+/**
+ * Palavras proibidas que aparecem na resposta da IA (as gerais e as da linha). Comparação sem acento e por
+ * palavra inteira: "médica" pega "medica" e "Médicas", mas não "medicamento". Resposta com alguma delas nunca
+ * sai sozinha: vira rascunho para a recepção.
+ */
+export function forbiddenInReply(text: string | null | undefined, cfg: Pick<AgentConfig, 'lines' | 'limits'>, line: string | null): string[] {
+  const t = fold(text ?? '')
+  if (!t) return []
+  const l = cfg.lines.find((x) => x.key === line)
+  const terms = [...cfg.limits.forbidden_terms, ...(l?.forbidden_terms ?? [])]
+  const hits: string[] = []
+  for (const term of terms) {
+    const k = fold(term)
+    if (!k) continue
+    const re = new RegExp(`(^|[^a-z0-9])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?([^a-z0-9]|$)`)
+    if (re.test(t) && !hits.includes(term)) hits.push(term)
+  }
+  return hits
 }
 
 /** Acontecimentos de etapa gerados por uma atualização de qualificação (antes → depois). */
@@ -172,7 +234,7 @@ export function qualificationEvents(before: ScoreResult | null, after: ScoreResu
 /** Primeira cadência ativa que vale para a etapa e a classificação do lead. */
 export function pickCadence(cfg: Pick<AgentConfig, 'followup'>, stage: string | null, klass: LeadClass | null): Cadence | null {
   for (const c of cfg.followup.cadences) {
-    if (!c.enabled || !c.steps.length) continue
+    if (!c.enabled || !cadenceSteps(c).length) continue
     if (c.stages.length && !c.stages.some((s) => stage && fold(s) === fold(stage))) continue
     if (c.classes.length && (!klass || !c.classes.includes(klass))) continue
     return c

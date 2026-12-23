@@ -1,9 +1,10 @@
 // Um "turno" da IA, em funções puras: o que acontece antes de chamar a IA (bloqueios), depois da resposta
 // (qualificação + mudança de etapa) e qual follow-up fica agendado. O simulador e o motor usam as mesmas funções,
 // então o que a equipe vê no simulador é o que o motor faria. Testado em turn.test.ts.
-import type { AgentConfig, StageEvent } from './config'
+import { cadenceLimit, cadenceSteps, type AgentConfig, type StageEvent } from './config'
 import {
   decideStageMove,
+  humanStageReason,
   lineStatus,
   matchesHandoffKeyword,
   matchesOptOut,
@@ -20,15 +21,27 @@ import { WINDOW_MS, normalizeScale, scaled } from './rules'
 
 export type Gate =
   | { kind: 'opt_out'; message: string }
+  | { kind: 'human_stage'; message: string }
   | { kind: 'handoff_keyword'; message: string; keyword: string }
   | { kind: 'line_off'; message: string }
   | { kind: 'out_of_hours'; message: string; reply: string | null }
 
-/** Bloqueios antes da IA, nesta ordem: parar/sair → palavra de passagem → linha desligada → fora do horário. */
-export function gateInbound(cfg: AgentConfig, line: string | null, text: string | null, now: Date, opts: { scale?: number } = {}): Gate | null {
+/**
+ * Bloqueios antes da IA, nesta ordem: parar/sair → etapa da equipe → palavra de passagem → linha desligada → fora
+ * do horário.
+ */
+export function gateInbound(
+  cfg: AgentConfig,
+  line: string | null,
+  text: string | null,
+  now: Date,
+  opts: { scale?: number; stage?: string | null; pipeline?: string | null } = {},
+): Gate | null {
   if (matchesOptOut(text, cfg.limits.optout_keywords)) {
     return { kind: 'opt_out', message: 'A paciente pediu para não receber mais mensagens. A IA para e nenhum follow-up é enviado.' }
   }
+  const human = humanStageReason(cfg, { stage: opts.stage ?? null, pipeline: opts.pipeline ?? null })
+  if (human) return { kind: 'human_stage', message: `A IA não responde: ${human}.` }
   const kw = matchesHandoffKeyword(text, cfg.limits.handoff_keywords)
   if (kw) return { kind: 'handoff_keyword', keyword: kw, message: `A mensagem tem "${kw}": a conversa passa para uma pessoa da equipe, sem resposta da IA.` }
   const st = lineStatus(cfg, line, now)
@@ -110,6 +123,10 @@ export interface FollowupPlan {
   text: string | null
   template: string | null
   note: string
+  /** Dias desde a última mensagem nossa até este passo. */
+  day: number
+  /** Ao enviar, aplica a regra "parou de responder" (primeira mensagem de uma fase marcada). */
+  marksStopped: boolean
 }
 
 /**
@@ -135,19 +152,22 @@ export function planNextFollowup(
     cadenceId?: string | null
   },
 ): FollowupPlan | null {
-  if (p.stepsSentToLead >= cfg.followup.max_steps_per_lead) return null
   const cadence = (p.cadenceId && cfg.followup.cadences.find((c) => c.id === p.cadenceId && c.enabled)) || pickCadence(cfg, p.stage, p.klass ?? null)
   if (!cadence) return null
-  const s = cadence.steps[p.step - 1]
+  if (p.stepsSentToLead >= cadenceLimit(cadence, cfg.followup)) return null
+  const s = cadenceSteps(cadence)[p.step - 1]
   if (!s) return null
+  const marksStopped = !!s.enters_phase && !!cadence.phases?.[s.phase]?.marks_stopped
+  const extra = { day: s.day, marksStopped }
   const dueAt = stepDueAt({ from: p.from, step: s, hours: cfg.hours, scale: p.scale })
   const inWindow = !!p.lastCustomerAt && dueAt.getTime() - p.lastCustomerAt.getTime() < scaled(WINDOW_MS, p.scale)
   const text = renderFollowupText(s.text, p.vars) || null
   if (inWindow && text) {
-    return { cadenceId: cadence.id, cadence: cadence.name, step: p.step, dueAt, kind: 'free_text', text, template: null, note: 'Dentro da janela de 24 h: vai como mensagem normal.' }
+    return { cadenceId: cadence.id, cadence: cadence.name, step: p.step, dueAt, kind: 'free_text', text, template: null, note: 'Dentro da janela de 24 h: vai como mensagem normal.', ...extra }
   }
   const approved = !!s.template && p.approvedTemplates.has(s.template)
   return {
+    ...extra,
     cadenceId: cadence.id,
     cadence: cadence.name,
     step: p.step,

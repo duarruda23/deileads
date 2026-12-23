@@ -15,7 +15,8 @@ import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send'
 import { generateReply } from './model'
 import { buildConfigPrompt, buildSystemPrompt, toTurns, type AgentSettings, type HistoryMessage } from './prompt'
-import { applyAfterReply, contactName, decideJobFromConfig, loadAgentConfig, logDecision, scheduleFromConfig } from './engine-config'
+import { applyAfterReply, applyStageEvent, contactName, decideJobFromConfig, leadOrigins, loadAgentConfig, logDecision, scheduleFromConfig, stageInfo } from './engine-config'
+import { detectLineFromConfig, forbiddenInReply } from './automation'
 import type { StoredConfig } from './config-store'
 import { gateInbound } from './turn'
 import {
@@ -443,6 +444,8 @@ async function processJob(job: Record<string, any>, now: Date): Promise<{ id: st
           : await sendOutbound({ conv, kind: 'template', template: out.template, senderType: 'bot' })
       const r = await finish('sent', { send_kind: out.kind === 'text' ? 'texto livre (dentro da janela)' : `modelo ${out.template}`, sent_message_id: sent.messageId, reason: null })
       await logDecision(conv, 'followup_sent', `Follow-up ${job.step} enviado (${job.cadence_name ?? 'cadência'})`, { cadence: job.cadence_name, step: job.step }, stored.version)
+      // Primeira mensagem da fase mensal: o lead "parou de responder" (ex.: vai para "Teve interesse, mas não agora").
+      if (out.marksStopped) await applyStageEvent(conv, stored, 'parou_de_responder')
       await scheduleFromConfig(conv, stored, { step: job.step + 1, from: now, cadenceId: job.cadence })
       return r
     }
@@ -493,23 +496,33 @@ async function handleInboundConfig(
   const cfg = stored.config
   const v = stored.version
   if (!conv.ai_line) {
-    const lineMap = Object.fromEntries(cfg.lines.map((l) => [l.key, { label: l.label, keywords: l.entry_keywords }]))
-    const line = detectLine(p.text, lineMap as never, cfg.default_line)
-    if (line) {
-      await db().from('conversations').update({ ai_line: line }).eq('id', conv.id)
-      conv.ai_line = line
+    // Origem do lead (campanha, anúncio, formulário, campo "Linha") vem antes das palavras da mensagem.
+    const detected = detectLineFromConfig(cfg, { origins: await leadOrigins(conv), text: p.text })
+    if (detected.line) {
+      await db().from('conversations').update({ ai_line: detected.line }).eq('id', conv.id)
+      conv.ai_line = detected.line
+      const label = cfg.lines.find((l) => l.key === detected.line)?.label ?? detected.line
+      const by = detected.by === 'origem' ? 'pela origem do lead' : detected.by === 'mensagem' ? 'pela primeira mensagem' : 'linha padrão'
+      await logDecision(conv, 'line', `Linha da conversa: ${label} (${by})`, { line: detected.line, by: detected.by }, v)
     }
   }
-  const gate = gateInbound(cfg, conv.ai_line, p.text, new Date(), { scale: settings.followup_time_scale })
+  const where = await stageInfo(conv.id)
+  const gate = gateInbound(cfg, conv.ai_line, p.text, new Date(), { scale: settings.followup_time_scale, stage: where.stage, pipeline: where.pipeline })
 
   if (gate?.kind === 'opt_out') {
     await db().from('contacts').update({ opted_out_at: new Date().toISOString() }).eq('id', conv.contact_id)
     await db().from('ai_drafts').update({ status: 'stale' }).eq('conversation_id', conv.id).eq('status', 'pending')
     await logDecision(conv, 'opt_out', 'Paciente pediu para sair: IA e follow-up parados', {}, v)
+    // "Disse claramente que não quer" é Perdido (reunião de 22/12), se a regra estiver ligada.
+    await applyStageEvent(conv, stored, 'pediu_para_sair')
     return 'opt_out_registered'
   }
   if (await isOptedOut(conv.contact_id)) return 'opted_out'
   if (conv.ai_state === 'human') return 'human_handles'
+  if (gate?.kind === 'human_stage') {
+    await logDecision(conv, 'human_stage', gate.message, { stage: where.stage, pipeline: where.pipeline }, v)
+    return 'human_handles'
+  }
   if (gate?.kind === 'handoff_keyword') {
     await handoffToHuman(conv, settings, 'duvida_clinica', `Mensagem com "${gate.keyword}"`, { moveStage: false })
     await logDecision(conv, 'handoff', `Passou para a equipe: mensagem com "${gate.keyword}"`, { reason: 'duvida_clinica', label: HANDOFF_LABELS.duvida_clinica, note: gate.keyword }, v)
@@ -574,6 +587,13 @@ async function handleInboundConfig(
     content: reply.text,
     handoff_reason: reply.handoff?.reason ?? null,
     handoff_note: reply.handoff?.note ?? null,
+  }
+  // Palavra proibida (ex.: "médica", ou "Laisy" na linha da Clínica): nunca sai sozinha, fica para a recepção.
+  const forbidden = forbiddenInReply(reply.text, cfg, conv.ai_line)
+  if (forbidden.length) {
+    await db().from('ai_drafts').insert({ ...draftRow, status: 'pending' })
+    await logDecision(conv, 'draft', `Resposta segurada para a recepção: escreveu ${forbidden.map((f) => `"${f}"`).join(', ')}`, { forbidden }, v)
+    return reply.handoff ? 'handoff' : 'draft'
   }
   if (mode === 'auto') {
     await sendOutbound({ conv, kind: 'text', text: reply.text, senderType: 'bot' })

@@ -4,8 +4,8 @@
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { IS_VELAR } from '@/lib/brand'
 import { readConfig, type StoredConfig } from './config-store'
-import { type AgentConfig, type LeadClass } from './config'
-import { decideFollowup, decideStageMove, describeEvent, type LeadAnswers } from './automation'
+import { cadenceLimit, cadenceSteps, type AgentConfig, type LeadClass, type StageEvent } from './config'
+import { decideFollowup, decideStageMove, describeEvent, humanStageReason, type LeadAnswers } from './automation'
 import { planAfterReply, planNextFollowup, type AfterReplyPlan } from './turn'
 
 const db = () => supabaseAdmin()
@@ -47,6 +47,42 @@ interface DealRef {
 async function dealOf(conversationId: string): Promise<DealRef | null> {
   const { data } = await db().from('deals').select('id, pipeline_id, stage_id').eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(1).maybeSingle()
   return (data as DealRef) ?? null
+}
+
+/** Etapa e funil do card da conversa (para as regras de etapa da equipe). */
+export async function stageInfo(conversationId: string): Promise<{ deal: DealRef | null; stage: string | null; pipeline: string | null }> {
+  const deal = await dealOf(conversationId)
+  if (!deal) return { deal: null, stage: null, pipeline: null }
+  const [{ data: st }, { data: pipe }] = await Promise.all([
+    db().from('pipeline_stages').select('name').eq('id', deal.stage_id).maybeSingle(),
+    db().from('pipelines').select('name').eq('id', deal.pipeline_id).maybeSingle(),
+  ])
+  return { deal, stage: (st?.name as string) ?? null, pipeline: (pipe?.name as string) ?? null }
+}
+
+/** Campos do lead que dizem de onde ele veio (usados para escolher a linha da conversa). */
+const ORIGIN_FIELDS = ['Linha', 'Origem: campanha', 'Origem: conjunto', 'Origem: anúncio', 'Origem: formulário']
+
+/** Textos de origem do lead: campanha do card e os campos de origem do contato. */
+export async function leadOrigins(conv: ConvRef): Promise<string[]> {
+  const out: string[] = []
+  try {
+    const { data: deal } = await db().from('deals').select('campaign_ref, title').eq('conversation_id', conv.id).order('created_at', { ascending: false }).limit(1).maybeSingle()
+    if (deal?.campaign_ref) out.push(String(deal.campaign_ref))
+    const { data: fields } = await db().from('custom_fields').select('id, field_name').eq('account_id', conv.account_id).in('field_name', ORIGIN_FIELDS)
+    const ids = (fields ?? []).map((f) => f.id as string)
+    if (ids.length) {
+      const { data: values } = await db().from('contact_custom_values').select('custom_field_id, value').eq('contact_id', conv.contact_id).in('custom_field_id', ids)
+      // "Linha" primeiro: é a escolha explícita da equipe.
+      const linhaId = (fields ?? []).find((f) => f.field_name === 'Linha')?.id
+      for (const v of (values ?? []).sort((a, b) => Number(b.custom_field_id === linhaId) - Number(a.custom_field_id === linhaId))) {
+        if (v.value) out.push(String(v.value))
+      }
+    }
+  } catch {
+    // sem origem: a linha sai da mensagem ou do padrão
+  }
+  return out
 }
 
 /** Uma pessoa já moveu este lead de etapa? (histórico com usuário; movimentos da IA ficam sem usuário). */
@@ -163,11 +199,11 @@ async function lastCustomerAt(conversationId: string): Promise<Date | null> {
 export async function scheduleFromConfig(conv: ConvRef, stored: StoredConfig, p: { step: number; from: Date; cadenceId?: string | null }) {
   const cfg = stored.config
   const contact = await contactName(conv.contact_id)
-  const deal = await dealOf(conv.id)
-  let stageName: string | null = null
-  if (deal) {
-    const { data } = await db().from('pipeline_stages').select('name').eq('id', deal.stage_id).maybeSingle()
-    stageName = (data?.name as string) ?? null
+  const { deal, stage: stageName, pipeline } = await stageInfo(conv.id)
+  const human = humanStageReason(cfg, { stage: stageName, pipeline })
+  if (human) {
+    await logDecision(conv, 'followup_skipped', `Follow-up não agendado: ${human}`, { reason: human }, stored.version)
+    return
   }
   const plan = planNextFollowup(cfg, {
     stage: stageName,
@@ -182,7 +218,7 @@ export async function scheduleFromConfig(conv: ConvRef, stored: StoredConfig, p:
     cadenceId: p.cadenceId,
   })
   if (!plan) {
-    if (p.step > 1) await finishCadence(conv, stored, deal, stageName)
+    if (p.step > 1) await finishCadence(conv, stored)
     return
   }
   await db().from('followup_jobs').insert({
@@ -197,42 +233,64 @@ export async function scheduleFromConfig(conv: ConvRef, stored: StoredConfig, p:
     state: 'pending',
     deal_stage_id: deal?.stage_id ?? null,
   })
-  await logDecision(conv, 'followup_scheduled', `Follow-up ${plan.step} agendado (${plan.cadence})`, { cadence: plan.cadence, step: plan.step, due_at: plan.dueAt.toISOString(), note: plan.note }, stored.version)
+  await logDecision(
+    conv,
+    'followup_scheduled',
+    `Follow-up ${plan.step} agendado (${plan.cadence}), dia ${Math.round(plan.day * 10) / 10} sem resposta`,
+    { cadence: plan.cadence, step: plan.step, due_at: plan.dueAt.toISOString(), note: plan.note, marks_stopped: plan.marksStopped },
+    stored.version,
+  )
 }
 
-/** Cadência terminou sem resposta: aplica a regra "follow-up encerrado" (ex.: Perdido, motivo Sem resposta). */
-async function finishCadence(conv: ConvRef, stored: StoredConfig, deal: DealRef | null, stageName: string | null) {
-  if (!deal) return
-  const { data } = await db().from('pipeline_stages').select('id, name, position').eq('pipeline_id', deal.pipeline_id).order('position')
-  const stages = (data ?? []) as { id: string; name: string }[]
-  const contact = await contactName(conv.contact_id)
-  const d = decideStageMove('followup_encerrado', { currentStage: stageName, stagesInPipeline: stages.map((s) => s.name), movedByHuman: await movedByHuman(deal.id), klass: contact.klass }, stored.config)
-  if (!d.move) {
-    await logDecision(conv, 'followup_skipped', `Follow-up encerrado sem resposta; etapa mantida: ${d.reason}`, { reason: d.reason }, stored.version)
-    return
+/** Cadência terminou sem resposta: aplica a regra "follow-up encerrado". */
+async function finishCadence(conv: ConvRef, stored: StoredConfig) {
+  await applyStageEvent(conv, stored, 'followup_encerrado')
+}
+
+/**
+ * Aplica uma regra de etapa fora da resposta da IA (follow-up encerrado, parou de responder, pediu para sair),
+ * com registro em ai_stage_moves e no histórico de decisões. Melhor esforço: nunca derruba o fluxo.
+ */
+export async function applyStageEvent(conv: ConvRef, stored: StoredConfig, event: StageEvent): Promise<string | null> {
+  try {
+    const deal = await dealOf(conv.id)
+    if (!deal) return null
+    const { data } = await db().from('pipeline_stages').select('id, name, position').eq('pipeline_id', deal.pipeline_id).order('position')
+    const stages = (data ?? []) as { id: string; name: string }[]
+    const stageName = stages.find((s) => s.id === deal.stage_id)?.name ?? null
+    const contact = await contactName(conv.contact_id)
+    const d = decideStageMove(event, { currentStage: stageName, stagesInPipeline: stages.map((s) => s.name), movedByHuman: await movedByHuman(deal.id), klass: contact.klass }, stored.config)
+    if (!d.move) {
+      await logDecision(conv, 'stage_kept', `${describeEvent(event)}; etapa mantida: ${d.reason}`, { event, reason: d.reason }, stored.version)
+      return null
+    }
+    const to = stages.find((s) => s.name === d.to)
+    if (!to) return null
+    const { data: moved } = await db().from('deals').update({ stage_id: to.id, updated_at: new Date().toISOString() }).eq('id', deal.id).eq('stage_id', deal.stage_id).select('id')
+    if (!moved?.length) return null
+    await db().from('ai_stage_moves').insert({
+      account_id: conv.account_id,
+      deal_id: deal.id,
+      conversation_id: conv.id,
+      from_stage_id: deal.stage_id,
+      to_stage_id: to.id,
+      event,
+      rule_id: d.rule.id,
+      reason: d.rule.loss_reason ? `${d.reason} Motivo de perda: ${d.rule.loss_reason}.` : d.reason,
+    })
+    await logDecision(conv, 'stage', `Feito pela IA: ${describeEvent(event)} → ${d.to}`, { to_stage: d.to, event, loss_reason: d.rule.loss_reason ?? null }, stored.version)
+    return d.to
+  } catch (err) {
+    await logDecision(conv, 'error', `Falha ao mudar etapa (${describeEvent(event)}): ${err instanceof Error ? err.message : 'erro'}`, {}, stored.version)
+    return null
   }
-  const to = stages.find((s) => s.name === d.to)
-  if (!to) return
-  const { data: moved } = await db().from('deals').update({ stage_id: to.id, updated_at: new Date().toISOString() }).eq('id', deal.id).eq('stage_id', deal.stage_id).select('id')
-  if (!moved?.length) return
-  await db().from('ai_stage_moves').insert({
-    account_id: conv.account_id,
-    deal_id: deal.id,
-    conversation_id: conv.id,
-    from_stage_id: deal.stage_id,
-    to_stage_id: to.id,
-    event: 'followup_encerrado',
-    rule_id: d.rule.id,
-    reason: d.rule.loss_reason ? `${d.reason} Motivo de perda: ${d.rule.loss_reason}.` : d.reason,
-  })
-  await logDecision(conv, 'stage', `Feito pela IA: follow-up encerrado sem resposta → ${d.to}`, { to_stage: d.to, event: 'followup_encerrado', loss_reason: d.rule.loss_reason ?? null }, stored.version)
 }
 
 export type JobOutcome =
   | { state: 'canceled' | 'skipped'; reason: string }
   | { state: 'waiting_template'; reason: string; retryAt?: Date }
-  | { state: 'send'; kind: 'text'; text: string }
-  | { state: 'send'; kind: 'template'; template: string }
+  | { state: 'send'; kind: 'text'; text: string; marksStopped: boolean }
+  | { state: 'send'; kind: 'template'; template: string; marksStopped: boolean }
 
 /** Decide o que fazer com um passo vencido, pela configuração (sem enviar). */
 export async function decideJobFromConfig(
@@ -244,8 +302,12 @@ export async function decideJobFromConfig(
 ): Promise<JobOutcome> {
   const cfg: AgentConfig = stored.config
   const cadence = cfg.followup.cadences.find((c) => c.id === job.cadence)
-  const step = cadence?.steps[job.step - 1]
+  const step = cadence ? cadenceSteps(cadence)[job.step - 1] : undefined
   if (!cadence || !cadence.enabled || !step) return { state: 'skipped', reason: 'a cadência ou o passo não existe mais na configuração' }
+  const info = await stageInfo(conv.id)
+  const human = humanStageReason(cfg, { stage: info.stage, pipeline: info.pipeline })
+  if (human) return { state: 'skipped', reason: human }
+  const marksStopped = step.enters_phase && !!cadence.phases?.[step.phase]?.marks_stopped
   const contact = await contactName(conv.contact_id)
   const d = decideFollowup({
     now,
@@ -254,7 +316,7 @@ export async function decideJobFromConfig(
     customerRepliedSinceScheduled: !!ctx.lastCustomer && ctx.lastCustomer > new Date(job.created_at),
     stageChangedSinceScheduled: !!job.deal_stage_id && !!ctx.stageNow && ctx.stageNow !== job.deal_stage_id,
     stepsSentToLead: await sentStepsOf(conv.contact_id),
-    maxStepsPerLead: cfg.followup.max_steps_per_lead,
+    maxStepsPerLead: cadenceLimit(cadence, cfg.followup),
     hours: cfg.hours,
     scale: stored.scale,
     lastCustomerMessageAt: ctx.lastCustomer,
@@ -265,6 +327,6 @@ export async function decideJobFromConfig(
   if (d.action === 'cancel') return { state: 'canceled', reason: d.reason }
   if (d.action === 'skip') return { state: 'skipped', reason: d.reason }
   if (d.action === 'wait') return { state: 'waiting_template', reason: d.reason, retryAt: d.retryAt }
-  if (d.send.kind === 'template') return { state: 'send', kind: 'template', template: d.send.template }
-  return { state: 'send', kind: 'text', text: d.text ?? '' }
+  if (d.send.kind === 'template') return { state: 'send', kind: 'template', template: d.send.template, marksStopped }
+  return { state: 'send', kind: 'text', text: d.text ?? '', marksStopped }
 }

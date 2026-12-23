@@ -35,6 +35,7 @@ const GATE_LABELS: Record<NonNullable<SimulateResponse["gate"]>["kind"], string>
   handoff_keyword: "Palavra de passagem para uma pessoa",
   opt_out: "Pediu para sair",
   line_off: "Linha desligada",
+  human_stage: "Etapa da equipe",
 };
 
 const DEFAULT_START = "Lead novo";
@@ -88,6 +89,11 @@ export function SimulatorTab({ config, stages }: TabProps) {
       const next: ChatItem[] = [...items];
       if (data.gate) next.push({ role: "gate", kind: data.gate.kind, text: data.gate.message });
       if (data.reply) next.push({ role: "ia", text: data.reply.text, handoff: data.reply.handoff });
+      if (data.forbidden?.length)
+        next.push({
+          role: "aviso",
+          text: `A IA escreveu ${data.forbidden.map((f) => `"${f}"`).join(", ")}. No atendimento real esta resposta não sairia sozinha: ficaria como rascunho para a recepção revisar.`,
+        });
       setChat(next);
       setResult(data);
       setAnswers(data.answers ?? currentAnswers);
@@ -146,9 +152,9 @@ export function SimulatorTab({ config, stages }: TabProps) {
         }
       >
         <div className="grid gap-3 sm:grid-cols-2">
-          <FieldRow label="Linha">
+          <FieldRow label="De onde o lead veio (linha)" help="Lead do Instagram ou WhatsApp da clínica: linha Clínica. Lead do perfil da Dra. Laisy: linha Dra. Laisy.">
             <FieldSelect
-              aria-label="Linha"
+              aria-label="De onde o lead veio (linha)"
               value={lineValid}
               disabled={started}
               onChange={setLine}
@@ -367,6 +373,9 @@ export function SimulatorTab({ config, stages }: TabProps) {
                   <div className="whitespace-pre-wrap break-words rounded-md bg-muted/50 px-2 py-1.5 text-xs">{result.followup.text}</div>
                 )}
                 {result.followup.note && <p className="text-xs text-muted-foreground">{result.followup.note}</p>}
+                {result.followup.marksStopped && (
+                  <p className="text-xs text-muted-foreground">Ao enviar, vale a regra &quot;parou de responder&quot; da aba Mudança de etapa.</p>
+                )}
               </div>
             )}
           </PanelBlock>
